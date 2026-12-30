@@ -1,4 +1,4 @@
-"""Integrazione Letture contatori v1.5.0: salva letture di gas e acqua in JSON ed Excel."""
+"""Integrazione Letture contatori v1.5.2: salva letture di gas e acqua in JSON ed Excel."""
 import base64
 import json
 import logging
