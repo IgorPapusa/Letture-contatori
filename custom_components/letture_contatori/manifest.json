@@ -4,8 +4,8 @@
   "codeowners": ["@IgorPapusa"],
   "documentation": "https://github.com/IgorPapusa/letture-contatori",
   "issue_tracker": "https://github.com/IgorPapusa/letture-contatori/issues",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "requirements": ["openpyxl==3.1.5"],
-  "after_dependencies": ["http"],
+  "dependencies": ["frontend", "http"],
   "iot_class": "calculated"
 }

@@ -2,7 +2,7 @@
 
 Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e salva tutto in JSON ed Excel.
 
-**Versione 1.0.0**
+**Versione 1.0.1**
 
 ## Cosa fa
 
@@ -28,10 +28,7 @@ Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e
    ```
 
 3. Riavvia Home Assistant.
-4. In Impostazioni → Dashboard → Risorse aggiungi:
-   - URL: `/letture_contatori/letture-card.js`
-   - Tipo: Modulo JavaScript
-5. Aggiungi la card alla dashboard:
+4. Aggiungi la card alla dashboard. Non serve aggiungere risorse: la card si carica da sola.
 
    ```yaml
    type: custom:letture-card
@@ -48,4 +45,4 @@ Scrivi la nuova lettura nella card e premi **Salva**. In alternativa, puoi usare
 
 ## Requisiti
 
-Home Assistant 2024.6 o successivo. La libreria `openpyxl` viene installata automaticamente.
+Home Assistant 2024.6 o successivo. Ad ogni nuova versione la card si aggiorna da sola dopo il riavvio. La libreria `openpyxl` viene installata automaticamente.
