@@ -1,5 +1,5 @@
-// Card Letture contatori v1.5.2: acqua, gas e filtri Waterdrop con scadenze automatiche.
-const LETTURE_VERSION = '1.5.2';
+// Card Letture contatori v1.5.3: acqua, gas e filtri Waterdrop con scadenze automatiche.
+const LETTURE_VERSION = '1.5.3';
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
   { tipo: 'Gas', entity: 'input_number.lettura_contatore_gas' },
@@ -163,12 +163,19 @@ class LettureCard extends HTMLElement {
         .barra-top .switch { flex: 1; margin: 0; }
         .excel { height: 34px; background: rgba(255,255,255,.12); color: #fff; font-weight: 600; white-space: nowrap; }
         .corpo { display: flex; flex-direction: column; }
-        @container (min-width: 620px) {
-          .corpo { display: grid; grid-template-columns: minmax(230px, 1fr) minmax(0, 1.6fr); gap: 20px; align-items: start; }
+        .fondo { margin-top: 12px; }
+        .fondo .riga { margin-top: 0; }
+        @container (min-width: 460px) {
+          .corpo { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
           .colsx .stat { grid-template-columns: repeat(2, 1fr); }
           .colsx .val { font-size: 34px; }
-          .grafico { height: 170px; }
-          .colonna { height: 150px; }
+          .grafico { height: 150px; }
+          .colonna { height: 130px; }
+        }
+        @container (min-width: 820px) {
+          .corpo { grid-template-columns: minmax(260px, 1fr) minmax(0, 1.5fr); }
+          .grafico { height: 190px; }
+          .colonna { height: 170px; }
         }
       </style>
       <ha-card>
@@ -482,13 +489,7 @@ class LettureCard extends HTMLElement {
     const destra = `
       <div class="per">${per}</div>
       ${storico.length ? this._grafico(st.ints, periodo) : '<div class="sub">Nessun dato ancora.</div>'}
-      ${ultime ? `<div class="ultime"><h3>Ultime letture</h3>${ultime}</div>` : ''}
-      <div class="riga">
-        <div class="campo ${pendente == null ? 'vuoto' : ''}" data-apri="1">${pendente == null ? 'Nuova lettura' : this._fmt(pendente) + ' m³'}</div>
-        <button type="button" data-salva="1" ${pendente == null ? 'disabled' : ''}>Salva</button>
-        <button type="button" data-foto="1" class="${fotoAllegata ? 'foto-ok' : 'secondario'}">📷 Foto${fotoAllegata ? ' ✓' : ''}</button>
-      </div>
-      <div class="msg ${msg && msg.err ? 'err' : ''}">${msg ? msg.testo : ''}</div>`;
+      ${ultime ? `<div class="ultime"><h3>Ultime letture</h3>${ultime}</div>` : ''}`;
 
     return `
       <div class="barra-top">
@@ -498,6 +499,14 @@ class LettureCard extends HTMLElement {
       <div class="corpo">
         <div class="colsx">${sinistra}</div>
         <div class="coldx">${destra}</div>
+      </div>
+      <div class="fondo">
+        <div class="riga">
+          <div class="campo ${pendente == null ? 'vuoto' : ''}" data-apri="1">${pendente == null ? 'Nuova lettura' : this._fmt(pendente) + ' m³'}</div>
+          <button type="button" data-salva="1" ${pendente == null ? 'disabled' : ''}>Salva</button>
+          <button type="button" data-foto="1" class="${fotoAllegata ? 'foto-ok' : 'secondario'}">📷 Foto${fotoAllegata ? ' ✓' : ''}</button>
+        </div>
+        <div class="msg ${msg && msg.err ? 'err' : ''}">${msg ? msg.testo : ''}</div>
       </div>`;
   }
 
