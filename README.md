@@ -2,7 +2,7 @@
 
 Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e salva tutto in JSON ed Excel.
 
-**Versione 1.4.0**
+**Versione 1.5.0**
 
 ## Cosa fa
 
@@ -54,6 +54,10 @@ data:
     - data: "2025-12-30"
       valore: 5561
 ```
+
+## Esportare l'Excel
+
+Il pulsante **📊 Excel** in alto nella card scarica il file `letture_contatori.xlsx`.
 
 ## Uso
 

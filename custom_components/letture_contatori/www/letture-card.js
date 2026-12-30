@@ -1,5 +1,5 @@
-// Card Letture contatori v1.4.0: acqua, gas e filtri Waterdrop con scadenze automatiche.
-const LETTURE_VERSION = '1.4.0';
+// Card Letture contatori v1.5.0: acqua, gas e filtri Waterdrop con scadenze automatiche.
+const LETTURE_VERSION = '1.5.0';
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
   { tipo: 'Gas', entity: 'input_number.lettura_contatore_gas' },
@@ -154,6 +154,17 @@ class LettureCard extends HTMLElement {
         .stato.warn { color: #fbbf24; font-weight: 700; }
         .stato.scaduto { color: #f87171; font-weight: 800; }
         .colf button { width: 100%; height: 30px; font-size: 11px; background: var(--c); color: #0b1d33; padding: 0 4px; }
+        .barra-top { display: flex; gap: 6px; align-items: center; margin-bottom: 12px; }
+        .barra-top .switch { flex: 1; margin: 0; }
+        .excel { height: 34px; background: rgba(255,255,255,.12); color: #fff; font-weight: 600; white-space: nowrap; }
+        .corpo { display: flex; flex-direction: column; }
+        @media (min-width: 900px) {
+          .corpo { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 1.7fr); gap: 20px; align-items: start; }
+          .colsx .stat { grid-template-columns: repeat(2, 1fr); }
+          .colsx .val { font-size: 34px; }
+          .grafico { height: 170px; }
+          .colonna { height: 150px; }
+        }
       </style>
       <ha-card>
         <h2 id="titolo"></h2>
@@ -187,6 +198,7 @@ class LettureCard extends HTMLElement {
       if (per) { this._periodi[this._tipo] = per.dataset.periodo; this._firma = null; this._render(); return; }
       if (e.target.closest('[data-apri]')) { this._apriPopup(); return; }
       if (e.target.closest('[data-foto]')) { this._apriCamera(); return; }
+      if (e.target.closest('[data-excel]')) { this._esportaExcel(); return; }
       if (e.target.closest('[data-salva]')) { this._salva(); return; }
       const oggi = e.target.closest('[data-oggi]');
       if (oggi) { this._impostaFiltro(oggi.dataset.oggi, null); }
@@ -444,37 +456,44 @@ class LettureCard extends HTMLElement {
       `<div class="ultima-riga"><span>${this._data(x.data)}</span><b>${this._fmt(x.valore)} m³${x.consumo != null ? ` (+${this._fmt(x.consumo)})` : ''}</b></div>`).join('');
 
     if (!this._hass.states[c.entity]) {
-      return `<div class="switch">${switch_}</div><div class="sub">Entità ${c.entity} non trovata: controlla la configurazione.</div>`;
+      return `<div class="barra-top"><div class="switch">${switch_}</div></div><div class="sub">Entità ${c.entity} non trovata: controlla la configurazione.</div>`;
     }
 
-    return `
-      <div class="switch">${switch_}</div>
+    const sinistra = `
       <div class="nome">Contatore ${tipo}</div>
       <div class="val">${attuale !== null ? `${this._fmt(attuale)}<small>m³</small>` : '<small>nessuna lettura</small>'}</div>
       ${ultimo ? `<div class="sub">Ultima lettura: ${this._data(ultimo.data)}</div>` : ''}
-
       <div class="stat">
         <div class="box"><b>${this._fmt(st.oggi)} m³</b><span>Oggi</span></div>
         <div class="box"><b>${this._fmt(st.settimana)} m³</b><span>Questa settimana</span></div>
         <div class="box"><b>${this._fmt(st.mese)} m³</b><span>Questo mese</span></div>
         <div class="box"><b>${this._fmt(st.anno)} m³</b><span>Quest'anno</span></div>
       </div>
-
-      <div class="per">${per}</div>
-      ${storico.length ? this._grafico(st.ints, periodo) : '<div class="sub">Nessun dato ancora.</div>'}
       <div class="totali">
         <span>Totale ultimi 12 mesi: <b>${this._fmt(st.totale12)} m³</b></span>
         <span>Media: <b>${this._fmt(st.mediaMese)} m³</b> al mese</span>
-      </div>
+      </div>`;
 
+    const destra = `
+      <div class="per">${per}</div>
+      ${storico.length ? this._grafico(st.ints, periodo) : '<div class="sub">Nessun dato ancora.</div>'}
       ${ultime ? `<div class="ultime"><h3>Ultime letture</h3>${ultime}</div>` : ''}
-
       <div class="riga">
         <div class="campo ${pendente == null ? 'vuoto' : ''}" data-apri="1">${pendente == null ? 'Nuova lettura' : this._fmt(pendente) + ' m³'}</div>
         <button type="button" data-salva="1" ${pendente == null ? 'disabled' : ''}>Salva</button>
         <button type="button" data-foto="1" class="${fotoAllegata ? 'foto-ok' : 'secondario'}">📷 Foto${fotoAllegata ? ' ✓' : ''}</button>
       </div>
       <div class="msg ${msg && msg.err ? 'err' : ''}">${msg ? msg.testo : ''}</div>`;
+
+    return `
+      <div class="barra-top">
+        <div class="switch">${switch_}</div>
+        <button type="button" class="excel" data-excel="1">📊 Excel</button>
+      </div>
+      <div class="corpo">
+        <div class="colsx">${sinistra}</div>
+        <div class="coldx">${destra}</div>
+      </div>`;
   }
 
   _apriCamera() {
@@ -640,6 +659,33 @@ class LettureCard extends HTMLElement {
     this._firma = null;
     this._render();
     if (!this._storico) this._caricaStorico();
+  }
+
+  async _esportaExcel() {
+    const tipo = this._tipo;
+    try {
+      const token = this._hass.auth.data.access_token;
+      const resp = await fetch('/api/letture_contatori/excel', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!resp.ok) {
+        throw new Error(resp.status === 404 ? 'nessun file Excel ancora' : `errore ${resp.status}`);
+      }
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'letture_contatori.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      this._messaggio = { tipo, err: false, testo: 'Excel scaricato' };
+    } catch (e) {
+      this._messaggio = { tipo, err: true, testo: 'Errore: ' + ((e && e.message) || 'impossibile scaricare') };
+    }
+    this._firma = null;
+    this._render();
   }
 
   static getStubConfig() { return {}; }

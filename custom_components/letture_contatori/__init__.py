@@ -1,4 +1,4 @@
-"""Integrazione Letture contatori v1.4.0: salva letture di gas e acqua in JSON ed Excel."""
+"""Integrazione Letture contatori v1.5.0: salva letture di gas e acqua in JSON ed Excel."""
 import base64
 import json
 import logging
@@ -8,6 +8,8 @@ from http import HTTPStatus
 from pathlib import Path
 
 import voluptuous as vol
+
+from aiohttp import web
 
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
@@ -19,7 +21,7 @@ import homeassistant.helpers.config_validation as cv
 from .letture_core import CARTELLA, TIPI, carica, importa, percorsi, salva_lettura
 
 DOMAIN = "letture_contatori"
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 CARD_URL = f"/{DOMAIN}/letture-card.js"
 CARD_PATH = Path(__file__).parent / "www" / "letture-card.js"
 
@@ -92,6 +94,26 @@ def _scrivi_filtro(base: str, cartuccia: str, data_iso: str) -> None:
     dati = _leggi_filtri(base)
     dati[cartuccia] = data_iso
     f.write_text(json.dumps(dati, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+class ExcelView(HomeAssistantView):
+    """Scarica il file Excel delle letture."""
+
+    url = "/api/letture_contatori/excel"
+    name = "api:letture_contatori:excel"
+    requires_auth = True
+
+    def __init__(self, base: str) -> None:
+        self.base = base
+
+    async def get(self, request):
+        xlsx = Path(self.base) / CARTELLA / "letture_contatori.xlsx"
+        if not xlsx.exists():
+            return self.json_message("Nessun file Excel ancora", HTTPStatus.NOT_FOUND)
+        return web.FileResponse(
+            xlsx,
+            headers={"Content-Disposition": 'attachment; filename="letture_contatori.xlsx"'},
+        )
 
 
 class FiltriView(HomeAssistantView):
@@ -219,6 +241,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.http.register_view(StoricoView(base))
     hass.http.register_view(FotoView(base))
     hass.http.register_view(FiltriView(base))
+    hass.http.register_view(ExcelView(base))
     # Carica la card automaticamente in ogni dashboard, senza risorse da aggiungere a mano.
     add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
 
