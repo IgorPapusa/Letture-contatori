@@ -1,4 +1,4 @@
-"""Integrazione Letture contatori v1.5.3: salva letture di gas e acqua in JSON ed Excel."""
+"""Integrazione Letture contatori v1.6.0: salva letture di gas e acqua in JSON ed Excel."""
 import base64
 import json
 import logging
@@ -21,7 +21,7 @@ import homeassistant.helpers.config_validation as cv
 from .letture_core import CARTELLA, TIPI, carica, importa, percorsi, salva_lettura
 
 DOMAIN = "letture_contatori"
-VERSION = "1.5.3"
+VERSION = "1.6.0"
 CARD_URL = f"/{DOMAIN}/letture-card.js"
 CARD_PATH = Path(__file__).parent / "www" / "letture-card.js"
 
@@ -81,18 +81,31 @@ def _file_filtri(base: str) -> Path:
 
 
 def _leggi_filtri(base: str) -> dict:
+    """Restituisce, per ogni cartuccia, la lista delle date di cambio (dalla più vecchia)."""
     f = _file_filtri(base)
-    if f.exists():
-        dati = json.loads(f.read_text(encoding="utf-8"))
-    else:
-        dati = {}
-    return {c: dati.get(c) for c in FILTRI}
+    dati = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    risultato = {}
+    for c in FILTRI:
+        v = dati.get(c)
+        if v is None:
+            risultato[c] = []
+        elif isinstance(v, str):  # formato vecchio: una sola data
+            risultato[c] = [v]
+        else:
+            risultato[c] = list(v)
+    return risultato
 
 
-def _scrivi_filtro(base: str, cartuccia: str, data_iso: str) -> None:
+def _scrivi_filtro(base: str, cartuccia: str, data_iso: str, correggi: bool = False) -> None:
+    """Aggiunge un cambio alla storia, oppure corregge l'ultimo cambio se correggi=True."""
     f = _file_filtri(base)
     dati = _leggi_filtri(base)
-    dati[cartuccia] = data_iso
+    lista = dati[cartuccia]
+    if correggi and lista:
+        lista[-1] = data_iso
+    else:
+        lista.append(data_iso)
+    lista.sort()
     f.write_text(json.dumps(dati, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
@@ -276,6 +289,18 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         _LOGGER.info("Cartuccia %s cambiata il %s", cartuccia, data_iso)
 
     hass.services.async_register(DOMAIN, "cambia_filtro", _cambia_filtro, schema=FILTRO_SCHEMA)
+
+    async def _correggi_filtro(call: ServiceCall) -> None:
+        cartuccia = call.data["cartuccia"]
+        data_iso = call.data.get("data") or date.today().isoformat()
+        try:
+            date.fromisoformat(data_iso)
+        except ValueError as err:
+            raise HomeAssistantError(f"Data non valida: {data_iso}") from err
+        await hass.async_add_executor_job(_scrivi_filtro, base, cartuccia, data_iso, True)
+        _LOGGER.info("Ultimo cambio di %s corretto a %s", cartuccia, data_iso)
+
+    hass.services.async_register(DOMAIN, "correggi_filtro", _correggi_filtro, schema=FILTRO_SCHEMA)
 
     async def _importa_letture(call: ServiceCall) -> None:
         tipo = call.data["tipo"]

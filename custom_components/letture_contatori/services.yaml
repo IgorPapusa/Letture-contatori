@@ -42,3 +42,22 @@ cambia_filtro:
 importa_letture:
   name: Importa letture
   description: Aggiunge letture storiche di gas o acqua. Le date già presenti non vengono modificate.
+
+correggi_filtro:
+  name: Correggi ultimo cambio filtro
+  description: Modifica la data dell'ultimo cambio di una cartuccia senza aggiungere una voce allo storico.
+  fields:
+    cartuccia:
+      name: Cartuccia
+      required: true
+      selector:
+        select:
+          options:
+            - PP
+            - GC
+            - CT
+    data:
+      name: Data del cambio
+      required: false
+      selector:
+        date:
