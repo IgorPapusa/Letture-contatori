@@ -2,7 +2,7 @@
 
 Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e salva tutto in JSON ed Excel.
 
-**Versione 1.0.4**
+**Versione 1.0.5**
 
 ## Cosa fa
 
@@ -26,6 +26,17 @@ Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e
    letture_contatori:
      media_path: /percorso/media
    ```
+
+   Per collegare gli input_number esistenti, aggiungi `entities`:
+
+   ```yaml
+   letture_contatori:
+     entities:
+       Gas: input_number.lettura_contatore_gas
+       Acqua: input_number.lettura_contatore_acqua
+   ```
+
+   Ogni lettura salvata aggiorna anche l'input_number corrispondente.
 
 3. Riavvia Home Assistant.
 4. Aggiungi la card alla dashboard. Non serve aggiungere risorse: la card si carica da sola.

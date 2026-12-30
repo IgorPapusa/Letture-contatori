@@ -1,9 +1,10 @@
-// Card Letture contatori v1.0.4: legge i sensori sensor.letture_gas e sensor.letture_acqua
+// Card Letture contatori v1.0.5: legge i sensori sensor.letture_gas e sensor.letture_acqua
 // e salva le nuove letture tramite il servizio letture_contatori.salva_lettura.
-const LETTURE_VERSION = '1.0.4';
+const LETTURE_VERSION = '1.0.5';
+// Valore mostrato e salvato: i tuoi input_number. Statistiche: i sensori creati dall'integrazione.
 const CONTATORI_DEFAULT = [
-  { tipo: 'Acqua', entity: 'sensor.letture_acqua' },
-  { tipo: 'Gas', entity: 'sensor.letture_gas' },
+  { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
+  { tipo: 'Gas', entity: 'input_number.lettura_contatore_gas' },
 ];
 
 class LettureCard extends HTMLElement {
@@ -83,9 +84,10 @@ class LettureCard extends HTMLElement {
       const s = this._hass.states[c.entity];
       if (!s) {
         return `<div class="blocco"><div class="nome">${c.tipo}</div>
-          <div class="sub">Sensore ${c.entity} non trovato: l'integrazione è attiva?</div></div>`;
+          <div class="sub">Entità ${c.entity} non trovata: controlla il nome in configurazione.</div></div>`;
       }
-      const a = s.attributes;
+      const sens = this._hass.states[`sensor.letture_${c.tipo.toLowerCase()}`];
+      const a = sens ? sens.attributes : {};
       const haValore = isFinite(Number(s.state));
       const valore = haValore ? `${this._fmt(s.state)}<small>m³</small>` : '<small>nessuna lettura</small>';
       const dettagli = a.consumo != null
