@@ -2,14 +2,14 @@
 
 Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e salva tutto in JSON ed Excel.
 
-**Versione 1.0.7**
+**Versione 1.1.0**
 
 ## Cosa fa
 
 - Salva ogni lettura in `/config/letture_contatori/letture.json` e rigenera `letture_contatori.xlsx` nella stessa cartella. Il file Excel si scarica dal File editor.
 - Calcola il consumo rispetto all'ultima lettura, i giorni trascorsi, la media giornaliera e la media su 30 giorni.
 - Non accetta una lettura più bassa dell'ultima.
-- Mostra i valori in una card dedicata.
+- Mostra i valori in una card con statistiche (oggi, settimana, mese, anno), grafico per giorni, settimane, mesi o anni e ultime letture.
 
 ## Installazione
 
@@ -29,7 +29,7 @@ Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e
        Acqua: input_number.lettura_contatore_acqua
    ```
 
-   Ogni lettura salvata aggiorna anche l'input_number corrispondente.
+   Ogni lettura salvata aggiorna anche l'input_number corrispondente, e ogni modifica a mano di un input_number salva la lettura.
 
 3. Riavvia Home Assistant.
 4. Aggiungi la card alla dashboard. Non serve aggiungere risorse: la card si carica da sola.

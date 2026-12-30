@@ -1,19 +1,20 @@
-"""Integrazione Letture contatori v1.0.7: salva letture di gas e acqua in JSON ed Excel."""
+"""Integrazione Letture contatori v1.1.0: salva letture di gas e acqua in JSON ed Excel."""
 import logging
 from pathlib import Path
 
 import voluptuous as vol
 
 from homeassistant.components.frontend import add_extra_js_url
-from homeassistant.components.http import StaticPathConfig
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.components.http import HomeAssistantView, StaticPathConfig
+from homeassistant.core import Event, HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.event import async_track_state_change_event
 import homeassistant.helpers.config_validation as cv
 
 from .letture_core import CARTELLA, TIPI, carica, percorsi, salva_lettura
 
 DOMAIN = "letture_contatori"
-VERSION = "1.0.7"
+VERSION = "1.1.0"
 CARD_URL = f"/{DOMAIN}/letture-card.js"
 CARD_PATH = Path(__file__).parent / "www" / "letture-card.js"
 
@@ -43,6 +44,23 @@ SERVICE_SCHEMA = vol.Schema(
 )
 
 
+class StoricoView(HomeAssistantView):
+    """Restituisce lo storico completo delle letture, per il grafico della card."""
+
+    url = "/api/letture_contatori/storico"
+    name = "api:letture_contatori:storico"
+    requires_auth = True
+
+    def __init__(self, base: str) -> None:
+        self.base = base
+
+    async def get(self, request):
+        hass = request.app["hass"]
+        json_file, _ = percorsi(self.base)
+        dati = await hass.async_add_executor_job(carica, json_file)
+        return self.json(dati)
+
+
 def _attributi(tipo: str, record: dict) -> dict:
     return {
         "unita": "m³",
@@ -63,32 +81,56 @@ def _imposta_stato(hass: HomeAssistant, tipo: str, record: dict) -> None:
     )
 
 
-def _avvio(media: str) -> dict:
-    json_file, _ = percorsi(media)
+def _ultimo_valore(hass: HomeAssistant, tipo: str) -> float | None:
+    sens = hass.states.get(f"sensor.letture_{tipo.lower()}")
+    if sens is None:
+        return None
+    try:
+        return float(sens.state)
+    except ValueError:
+        return None
+
+
+def _avvio(base: str) -> dict:
+    json_file, _ = percorsi(base)
     return carica(json_file)
 
 
+async def _registra(hass: HomeAssistant, base: str, entities: dict, tipo: str, valore: float) -> dict:
+    """Salva la lettura nei file, aggiorna il sensore e l'input_number collegato."""
+    record = await hass.async_add_executor_job(salva_lettura, base, tipo, valore)
+    _imposta_stato(hass, tipo, record)
+    entity = entities.get(tipo)
+    if entity:
+        await hass.services.async_call(
+            "input_number", "set_value",
+            {"entity_id": entity, "value": valore},
+            blocking=True,
+        )
+    _LOGGER.info("Lettura %s salvata: %s. File aggiornati in %s", tipo, valore, Path(base) / CARTELLA)
+    return record
+
+
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Registra servizio, card e stati iniziali."""
+    """Registra servizio, card, stati iniziali e ascolto degli input_number."""
     conf = config.get(DOMAIN) or {}
-    media = conf.get("data_path", "/config")
+    base = conf.get("data_path", "/config")
     entities = conf.get("entities") or {}
-    hass.data[DOMAIN] = {"media": media, "entities": entities}
+    hass.data[DOMAIN] = {"base": base, "entities": entities}
 
     await hass.http.async_register_static_paths(
         [StaticPathConfig(CARD_URL, str(CARD_PATH), False)]
     )
+    hass.http.register_view(StoricoView(base))
     # Carica la card automaticamente in ogni dashboard, senza risorse da aggiungere a mano.
-    # Il parametro ?v= cambia a ogni versione, così il browser non usa la copia vecchia.
     add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
 
-    dati = await hass.async_add_executor_job(_avvio, media)
+    dati = await hass.async_add_executor_job(_avvio, base)
     for tipo in TIPI:
         storico = dati.get(tipo, [])
         if storico:
             _imposta_stato(hass, tipo, storico[-1])
         else:
-            # Nessuna lettura ancora: il sensore esiste comunque, così la card lo trova.
             hass.states.async_set(
                 f"sensor.letture_{tipo.lower()}",
                 "unknown",
@@ -96,26 +138,43 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             )
 
     async def _salva(call: ServiceCall) -> None:
-        tipo = call.data["tipo"]
-        valore = call.data["valore"]
         try:
-            record = await hass.async_add_executor_job(salva_lettura, media, tipo, valore)
+            await _registra(hass, base, entities, call.data["tipo"], call.data["valore"])
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err
-        _imposta_stato(hass, tipo, record)
-        # Aggiorna anche l'input_number collegato a questo contatore, se configurato
-        entity = entities.get(tipo)
-        if entity:
-            await hass.services.async_call(
-                "input_number", "set_value",
-                {"entity_id": entity, "value": valore},
-                blocking=True,
-            )
-        _LOGGER.info(
-            "Lettura %s salvata: %s. File aggiornati in %s",
-            tipo, valore, Path(media) / CARTELLA,
-        )
 
     hass.services.async_register(DOMAIN, "salva_lettura", _salva, schema=SERVICE_SCHEMA)
+
+    # Ogni modifica a mano dell'input_number salva la lettura, anche senza passare dalla card.
+    entita_tipo = {ent: tipo for tipo, ent in entities.items()}
+
+    async def _cambio_input(event: Event) -> None:
+        nuovo = event.data.get("new_state")
+        if nuovo is None:
+            return
+        tipo = entita_tipo[event.data["entity_id"]]
+        try:
+            valore = float(nuovo.state)
+        except ValueError:
+            return
+        # Se il valore coincide già con l'ultima lettura salvata, non c'è nulla da fare
+        # (succede quando è il servizio stesso ad aggiornare l'input_number).
+        if _ultimo_valore(hass, tipo) == valore:
+            return
+        try:
+            await _registra(hass, base, entities, tipo, valore)
+        except ValueError as err:
+            _LOGGER.warning("Lettura %s non salvata: %s", tipo, err)
+            ultimo = _ultimo_valore(hass, tipo)
+            if ultimo is not None:
+                await hass.services.async_call(
+                    "input_number", "set_value",
+                    {"entity_id": entities[tipo], "value": ultimo},
+                    blocking=True,
+                )
+
+    if entita_tipo:
+        async_track_state_change_event(hass, list(entita_tipo), _cambio_input)
+
     _LOGGER.info("Letture contatori v%s avviata", VERSION)
     return True
