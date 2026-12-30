@@ -18,3 +18,23 @@ salva_lettura:
           min: 0
           mode: box
           step: 0.001
+
+cambia_filtro:
+  name: Cambia filtro
+  description: Registra il cambio di una cartuccia del filtro Waterdrop.
+  fields:
+    cartuccia:
+      name: Cartuccia
+      required: true
+      selector:
+        select:
+          options:
+            - PP
+            - GC
+            - CT
+    data:
+      name: Data del cambio
+      description: Se vuota, usa la data di oggi.
+      required: false
+      selector:
+        date:

@@ -1,5 +1,5 @@
-// Card Letture contatori v1.2.0: colori per contatore, fotocamera, lettura automatica e statistiche.
-const LETTURE_VERSION = '1.2.0';
+// Card Letture contatori v1.3.0: acqua, gas e filtri Waterdrop con scadenze automatiche.
+const LETTURE_VERSION = '1.3.0';
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
   { tipo: 'Gas', entity: 'input_number.lettura_contatore_gas' },
@@ -7,7 +7,15 @@ const CONTATORI_DEFAULT = [
 const TEMI = {
   Acqua: { acc: '#3b9ae1', chiaro: '#7cc4ff', sfondo: '#0b2a47' },
   Gas: { acc: '#fb923c', chiaro: '#ffd08a', sfondo: '#2e1a0a' },
+  Filtro: { acc: '#14b8a6', chiaro: '#5eead4', sfondo: '#0a2e2c' },
 };
+const TAB_FILTRO = 'Filtro';
+const FILTRI_INFO = [
+  { cod: 'PP', mesi: 6, colore: '#22c55e' },
+  { cod: 'GC', mesi: 12, colore: '#3b9ae1' },
+  { cod: 'CT', mesi: 18, colore: '#fb923c' },
+];
+const GIORNI_AVVISO = 15;
 const MESI_BREVI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 const PERIODI = [['giorni', 'Giorni'], ['settimane', 'Settimane'], ['mesi', 'Mesi'], ['anni', 'Anni']];
 const CIFRE_INTERE = 6;
@@ -32,6 +40,9 @@ class LettureCard extends HTMLElement {
     this._foto = {};
     this._popup = null;
     this._drag = null;
+    this._filtri = null;
+    this._caricamentoFiltri = false;
+    this._msgFiltri = null;
   }
 
   getCardSize() { return 12; }
@@ -40,6 +51,19 @@ class LettureCard extends HTMLElement {
     this._hass = hass;
     if (!this._built) this._build();
     if (!this._storico && !this._caricamento) this._caricaStorico();
+    if (!this._filtri && !this._caricamentoFiltri) this._caricaFiltri();
+    this._render();
+  }
+
+  async _caricaFiltri() {
+    this._caricamentoFiltri = true;
+    try {
+      this._filtri = await this._hass.callApi('GET', 'letture_contatori/filtri');
+    } catch (e) {
+      this._filtri = {};
+    }
+    this._caricamentoFiltri = false;
+    this._firma = null;
     this._render();
   }
 
@@ -116,6 +140,20 @@ class LettureCard extends HTMLElement {
         .pop-msg.ok { color: #4ade80; }
         .pop-foot { display: flex; gap: 8px; padding: 10px 14px 14px; }
         .pop-foot button { flex: 1; }
+        .avviso { background: #7f1d1d; color: #fff; padding: 8px 10px; border-radius: 10px; font-size: 12px; margin-bottom: 10px; }
+        .filtri-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+        .colf { background: rgba(255,255,255,.06); border-radius: 12px; padding: 8px 6px; border-top: 4px solid var(--c); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+        .colf .cod { font-size: 20px; font-weight: 800; color: var(--c); }
+        .colf .durata { font-size: 11px; color: rgba(255,255,255,.6); }
+        .colf .lbl { font-size: 10px; color: rgba(255,255,255,.6); }
+        .colf input[type=date] { width: 100%; box-sizing: border-box; height: 30px; font-size: 11px; padding: 0 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,.15); background: rgba(0,0,0,.3); color: #fff; }
+        .colf .scad { font-size: 10px; color: rgba(255,255,255,.6); }
+        .colf .scad b { font-size: 12px; color: #fff; }
+        .colf .stato { font-size: 11px; min-height: 28px; }
+        .stato.ok { color: #4ade80; }
+        .stato.warn { color: #fbbf24; font-weight: 700; }
+        .stato.scaduto { color: #f87171; font-weight: 800; }
+        .colf button { width: 100%; height: 30px; font-size: 11px; background: var(--c); color: #0b1d33; padding: 0 4px; }
       </style>
       <ha-card>
         <h2 id="titolo"></h2>
@@ -149,7 +187,13 @@ class LettureCard extends HTMLElement {
       if (per) { this._periodi[this._tipo] = per.dataset.periodo; this._firma = null; this._render(); return; }
       if (e.target.closest('[data-apri]')) { this._apriPopup(); return; }
       if (e.target.closest('[data-foto]')) { this._apriCamera(); return; }
-      if (e.target.closest('[data-salva]')) { this._salva(); }
+      if (e.target.closest('[data-salva]')) { this._salva(); return; }
+      const oggi = e.target.closest('[data-oggi]');
+      if (oggi) { this._impostaFiltro(oggi.dataset.oggi, null); }
+    });
+    r.getElementById('contenuto').addEventListener('change', (e) => {
+      const inp = e.target.closest('[data-data]');
+      if (inp && inp.value) this._impostaFiltro(inp.dataset.data, inp.value);
     });
 
     r.getElementById('cam').addEventListener('change', (e) => {
@@ -288,11 +332,17 @@ class LettureCard extends HTMLElement {
       pend: this._pendente,
       foto: Object.keys(this._foto),
       m: this._messaggio,
+      f: this._filtri,
+      mf: this._msgFiltri,
     });
     if (firma === this._firma) return;
     this._firma = firma;
     this._applicaTema();
     r.getElementById('contenuto').innerHTML = this._vista();
+  }
+
+  _tabs() {
+    return [...this._cfg.contatori.map((x) => x.tipo), TAB_FILTRO];
   }
 
   _applicaTema() {
@@ -307,8 +357,76 @@ class LettureCard extends HTMLElement {
     ov.style.setProperty('--chiaro', t.chiaro);
   }
 
+  _switch() {
+    return this._tabs().map((x) =>
+      `<button type="button" data-tipo-sel="${x}" class="${x === this._tipo ? 'attivo' : ''}">${x === TAB_FILTRO ? 'Filtro' : x}</button>`).join('');
+  }
+
+  _vistaFiltri() {
+    const oggi = new Date();
+    oggi.setHours(0, 0, 0, 0);
+    const info = FILTRI_INFO.map((f) => {
+      const ultimo = this._filtri ? this._filtri[f.cod] : null;
+      let scadenza = null;
+      let giorni = null;
+      if (ultimo) {
+        scadenza = new Date(`${ultimo}T00:00`);
+        scadenza.setMonth(scadenza.getMonth() + f.mesi);
+        giorni = Math.round((scadenza - oggi) / 86400000);
+      }
+      return { ...f, ultimo, scadenza, giorni };
+    });
+    const daCambiare = info.filter((x) => x.giorni !== null && x.giorni <= GIORNI_AVVISO);
+    const avviso = daCambiare.length
+      ? `<div class="avviso">⚠ Da cambiare: ${daCambiare.map((x) => `${x.cod} (${x.giorni <= 0 ? 'scaduta' : `tra ${x.giorni} giorni`})`).join(', ')}</div>`
+      : '';
+
+    const colonne = info.map((f) => {
+      let stato = 'Inserisci la data del cambio';
+      let classe = '';
+      if (f.giorni !== null) {
+        if (f.giorni <= 0) { stato = 'DA CAMBIARE'; classe = 'scaduto'; }
+        else if (f.giorni <= GIORNI_AVVISO) { stato = `Mancano ${f.giorni} giorni`; classe = 'warn'; }
+        else { stato = `Ok, mancano ${f.giorni} giorni`; classe = 'ok'; }
+      }
+      return `<div class="colf" style="--c:${f.colore}">
+        <div class="cod">${f.cod}</div>
+        <div class="durata">${f.mesi} mesi</div>
+        <label class="lbl">Ultimo cambio
+          <input type="date" data-data="${f.cod}" value="${f.ultimo || ''}">
+        </label>
+        <div class="scad">Scadenza<br><b>${f.scadenza ? f.scadenza.toLocaleDateString('it-IT') : '—'}</b></div>
+        <div class="stato ${classe}">${stato}</div>
+        <button type="button" data-oggi="${f.cod}">Cambiata oggi</button>
+      </div>`;
+    }).join('');
+
+    return `
+      <div class="switch">${this._switch()}</div>
+      <div class="nome">Filtri Waterdrop</div>
+      ${avviso}
+      <div class="filtri-grid">${colonne}</div>
+      <div class="msg ${this._msgFiltri && this._msgFiltri.err ? 'err' : ''}">${this._msgFiltri ? this._msgFiltri.testo : ''}</div>`;
+  }
+
+  async _impostaFiltro(cartuccia, data) {
+    try {
+      const payload = { cartuccia };
+      if (data) payload.data = data;
+      await this._hass.callService('letture_contatori', 'cambia_filtro', payload);
+      this._msgFiltri = { err: false, testo: `Cartuccia ${cartuccia} aggiornata` };
+      this._filtri = null;
+      this._caricaFiltri();
+    } catch (e) {
+      this._msgFiltri = { err: true, testo: 'Errore: ' + ((e && e.message) || 'impossibile salvare') };
+      this._firma = null;
+      this._render();
+    }
+  }
+
   _vista() {
     const tipo = this._tipo;
+    if (tipo === TAB_FILTRO) return this._vistaFiltri();
     const c = this._config(tipo);
     const storico = (this._storico && this._storico[tipo]) || [];
     const ultimo = storico[storico.length - 1];
@@ -319,8 +437,7 @@ class LettureCard extends HTMLElement {
     const fotoAllegata = !!this._foto[tipo];
     const msg = this._messaggio && this._messaggio.tipo === tipo ? this._messaggio : null;
 
-    const switch_ = this._cfg.contatori.map((x) =>
-      `<button type="button" data-tipo-sel="${x.tipo}" class="${x.tipo === tipo ? 'attivo' : ''}">${x.tipo}</button>`).join('');
+    const switch_ = this._switch();
     const per = PERIODI.map(([k, nome]) =>
       `<button type="button" data-periodo="${k}" class="${k === periodo ? 'attivo' : ''}">${nome}</button>`).join('');
     const ultime = storico.slice(-5).reverse().map((x) =>

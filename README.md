@@ -2,7 +2,7 @@
 
 Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e salva tutto in JSON ed Excel.
 
-**Versione 1.2.0**
+**Versione 1.3.0**
 
 ## Cosa fa
 
@@ -10,6 +10,7 @@ Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e
 - Calcola il consumo rispetto all'ultima lettura, i giorni trascorsi, la media giornaliera e la media su 30 giorni.
 - Non accetta una lettura più bassa dell'ultima.
 - Mostra la card con selettore Acqua/Gas (blu per l'acqua, arancione per il gas), statistiche e grafici.
+- Terza scheda **Filtro**: tre colonne per le cartucce PP (6 mesi), GC (12 mesi) e CT (18 mesi), con data dell'ultimo cambio, scadenza calcolata automaticamente e avviso quando mancano 15 giorni o la scadenza è passata. Il pulsante **Cambiata oggi** registra il cambio.
 - Fotocamera: scatta la foto del contatore, il numero viene letto con Tesseract (nel browser), controllato da te e salvato con la foto in `/config/letture_contatori/foto/`. (oggi, settimana, mese, anno), grafico per giorni, settimane, mesi o anni e ultime letture.
 
 ## Installazione

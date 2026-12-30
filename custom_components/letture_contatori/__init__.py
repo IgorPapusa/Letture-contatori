@@ -1,7 +1,9 @@
-"""Integrazione Letture contatori v1.2.0: salva letture di gas e acqua in JSON ed Excel."""
+"""Integrazione Letture contatori v1.3.0: salva letture di gas e acqua in JSON ed Excel."""
 import base64
+import json
 import logging
 import re
+from datetime import date
 from http import HTTPStatus
 from pathlib import Path
 
@@ -17,11 +19,13 @@ import homeassistant.helpers.config_validation as cv
 from .letture_core import CARTELLA, TIPI, carica, percorsi, salva_lettura
 
 DOMAIN = "letture_contatori"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 CARD_URL = f"/{DOMAIN}/letture-card.js"
 CARD_PATH = Path(__file__).parent / "www" / "letture-card.js"
 
 _LOGGER = logging.getLogger(__name__)
+
+FILTRI = ("PP", "GC", "CT")
 
 CONFIG_SCHEMA = vol.Schema(
     {
@@ -45,6 +49,51 @@ SERVICE_SCHEMA = vol.Schema(
         vol.Required("valore"): vol.Coerce(float),
     }
 )
+
+FILTRO_SCHEMA = vol.Schema(
+    {
+        vol.Required("cartuccia"): vol.In(FILTRI),
+        vol.Optional("data"): cv.string,
+    }
+)
+
+
+def _file_filtri(base: str) -> Path:
+    cartella = Path(base) / CARTELLA
+    cartella.mkdir(parents=True, exist_ok=True)
+    return cartella / "filtri.json"
+
+
+def _leggi_filtri(base: str) -> dict:
+    f = _file_filtri(base)
+    if f.exists():
+        dati = json.loads(f.read_text(encoding="utf-8"))
+    else:
+        dati = {}
+    return {c: dati.get(c) for c in FILTRI}
+
+
+def _scrivi_filtro(base: str, cartuccia: str, data_iso: str) -> None:
+    f = _file_filtri(base)
+    dati = _leggi_filtri(base)
+    dati[cartuccia] = data_iso
+    f.write_text(json.dumps(dati, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+class FiltriView(HomeAssistantView):
+    """Restituisce le date dell'ultimo cambio di ogni cartuccia."""
+
+    url = "/api/letture_contatori/filtri"
+    name = "api:letture_contatori:filtri"
+    requires_auth = True
+
+    def __init__(self, base: str) -> None:
+        self.base = base
+
+    async def get(self, request):
+        hass = request.app["hass"]
+        dati = await hass.async_add_executor_job(_leggi_filtri, self.base)
+        return self.json(dati)
 
 
 class StoricoView(HomeAssistantView):
@@ -155,6 +204,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     )
     hass.http.register_view(StoricoView(base))
     hass.http.register_view(FotoView(base))
+    hass.http.register_view(FiltriView(base))
     # Carica la card automaticamente in ogni dashboard, senza risorse da aggiungere a mano.
     add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
 
@@ -177,6 +227,18 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             raise HomeAssistantError(str(err)) from err
 
     hass.services.async_register(DOMAIN, "salva_lettura", _salva, schema=SERVICE_SCHEMA)
+
+    async def _cambia_filtro(call: ServiceCall) -> None:
+        cartuccia = call.data["cartuccia"]
+        data_iso = call.data.get("data") or date.today().isoformat()
+        try:
+            date.fromisoformat(data_iso)
+        except ValueError as err:
+            raise HomeAssistantError(f"Data non valida: {data_iso}") from err
+        await hass.async_add_executor_job(_scrivi_filtro, base, cartuccia, data_iso)
+        _LOGGER.info("Cartuccia %s cambiata il %s", cartuccia, data_iso)
+
+    hass.services.async_register(DOMAIN, "cambia_filtro", _cambia_filtro, schema=FILTRO_SCHEMA)
 
     # Ogni modifica a mano dell'input_number salva la lettura, anche senza passare dalla card.
     entita_tipo = {ent: tipo for tipo, ent in entities.items()}
