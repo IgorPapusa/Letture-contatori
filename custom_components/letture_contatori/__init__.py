@@ -1,4 +1,4 @@
-"""Integrazione Letture contatori v1.0.3: salva letture di gas e acqua in JSON ed Excel."""
+"""Integrazione Letture contatori v1.0.4: salva letture di gas e acqua in JSON ed Excel."""
 import logging
 from pathlib import Path
 
@@ -13,7 +13,7 @@ import homeassistant.helpers.config_validation as cv
 from .letture_core import TIPI, carica, percorsi, salva_lettura
 
 DOMAIN = "letture_contatori"
-VERSION = "1.0.3"
+VERSION = "1.0.4"
 CARD_URL = f"/{DOMAIN}/letture-card.js"
 CARD_PATH = Path(__file__).parent / "www" / "letture-card.js"
 
@@ -80,6 +80,13 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         storico = dati.get(tipo, [])
         if storico:
             _imposta_stato(hass, tipo, storico[-1])
+        else:
+            # Nessuna lettura ancora: il sensore esiste comunque, così la card lo trova.
+            hass.states.async_set(
+                f"sensor.letture_{tipo.lower()}",
+                "unknown",
+                {"unita": "m³", "friendly_name": f"Contatore {tipo.lower()}"},
+            )
 
     async def _salva(call: ServiceCall) -> None:
         tipo = call.data["tipo"]
