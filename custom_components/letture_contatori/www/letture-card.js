@@ -1,5 +1,5 @@
-// Card Letture contatori v1.3.0: acqua, gas e filtri Waterdrop con scadenze automatiche.
-const LETTURE_VERSION = '1.3.0';
+// Card Letture contatori v1.4.0: acqua, gas e filtri Waterdrop con scadenze automatiche.
+const LETTURE_VERSION = '1.4.0';
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
   { tipo: 'Gas', entity: 'input_number.lettura_contatore_gas' },
