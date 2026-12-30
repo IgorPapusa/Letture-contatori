@@ -1,5 +1,5 @@
-// Card Letture contatori v1.5.0: acqua, gas e filtri Waterdrop con scadenze automatiche.
-const LETTURE_VERSION = '1.5.0';
+// Card Letture contatori v1.5.2: acqua, gas e filtri Waterdrop con scadenze automatiche.
+const LETTURE_VERSION = '1.5.2';
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
   { tipo: 'Gas', entity: 'input_number.lettura_contatore_gas' },
@@ -47,6 +47,11 @@ class LettureCard extends HTMLElement {
 
   getCardSize() { return 12; }
 
+  // Nelle viste a sezioni la card occupa tutta la larghezza disponibile della riga.
+  getGridOptions() {
+    return { columns: 12, min_columns: 6, max_columns: 12, rows: 'auto', min_rows: 8 };
+  }
+
   set hass(hass) {
     this._hass = hass;
     if (!this._built) this._build();
@@ -84,7 +89,7 @@ class LettureCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; }
-        ha-card { --acc: #3b9ae1; --chiaro: #7cc4ff; background: #0b2a47; color: #fff; padding: 14px; border-radius: 16px; box-sizing: border-box; transition: background .3s; }
+        ha-card { --acc: #3b9ae1; --chiaro: #7cc4ff; background: #0b2a47; color: #fff; padding: 14px; border-radius: 16px; box-sizing: border-box; transition: background .3s; container-type: inline-size; }
         h2 { margin: 0 0 10px; font-size: 15px; letter-spacing: .5px; color: var(--acc); text-transform: uppercase; }
         .switch { display: flex; gap: 6px; margin-bottom: 12px; }
         .switch button { flex: 1; height: 34px; background: rgba(255,255,255,.08); color: #fff; font-weight: 600; }
@@ -109,10 +114,10 @@ class LettureCard extends HTMLElement {
         .ultime { margin-top: 10px; }
         .ultime h3 { margin: 0 0 4px; font-size: 12px; color: var(--chiaro); }
         .ultima-riga { display: flex; justify-content: space-between; font-size: 12px; padding: 4px 0; border-top: 1px solid rgba(255,255,255,.08); }
-        .riga { display: flex; gap: 6px; margin-top: 12px; }
-        .campo { flex: 1; min-width: 0; height: 38px; box-sizing: border-box; padding: 0 10px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.15); background: rgba(0,0,0,.25); color: #fff; font-size: 14px; display: flex; align-items: center; cursor: pointer; }
+        .riga { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+        .campo { flex: 1 1 140px; min-width: 0; height: 38px; box-sizing: border-box; padding: 0 10px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.15); background: rgba(0,0,0,.25); color: #fff; font-size: 14px; display: flex; align-items: center; cursor: pointer; }
         .campo.vuoto { color: rgba(255,255,255,.45); }
-        button { height: 38px; padding: 0 12px; border-radius: 12px; border: none; background: var(--acc); color: #0b1d33; font-weight: 700; cursor: pointer; }
+        button { flex: 0 0 auto; white-space: nowrap; height: 38px; padding: 0 12px; border-radius: 12px; border: none; background: var(--acc); color: #0b1d33; font-weight: 700; cursor: pointer; }
         button:disabled { opacity: .45; cursor: default; }
         button.secondario { background: rgba(255,255,255,.1); color: #fff; font-weight: 500; }
         button.foto-ok { background: #10b981; color: #fff; }
@@ -158,8 +163,8 @@ class LettureCard extends HTMLElement {
         .barra-top .switch { flex: 1; margin: 0; }
         .excel { height: 34px; background: rgba(255,255,255,.12); color: #fff; font-weight: 600; white-space: nowrap; }
         .corpo { display: flex; flex-direction: column; }
-        @media (min-width: 900px) {
-          .corpo { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 1.7fr); gap: 20px; align-items: start; }
+        @container (min-width: 620px) {
+          .corpo { display: grid; grid-template-columns: minmax(230px, 1fr) minmax(0, 1.6fr); gap: 20px; align-items: start; }
           .colsx .stat { grid-template-columns: repeat(2, 1fr); }
           .colsx .val { font-size: 34px; }
           .grafico { height: 170px; }
