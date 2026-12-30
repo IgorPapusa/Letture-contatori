@@ -2,14 +2,15 @@
 
 Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e salva tutto in JSON ed Excel.
 
-**Versione 1.1.1**
+**Versione 1.2.0**
 
 ## Cosa fa
 
 - Salva ogni lettura in `/config/letture_contatori/letture.json` e rigenera `letture_contatori.xlsx` nella stessa cartella. Il file Excel si scarica dal File editor.
 - Calcola il consumo rispetto all'ultima lettura, i giorni trascorsi, la media giornaliera e la media su 30 giorni.
 - Non accetta una lettura più bassa dell'ultima.
-- Mostra la card con selettore Acqua/Gas e statistiche (oggi, settimana, mese, anno), grafico per giorni, settimane, mesi o anni e ultime letture.
+- Mostra la card con selettore Acqua/Gas (blu per l'acqua, arancione per il gas), statistiche e grafici.
+- Fotocamera: scatta la foto del contatore, il numero viene letto con Tesseract (nel browser), controllato da te e salvato con la foto in `/config/letture_contatori/foto/`. (oggi, settimana, mese, anno), grafico per giorni, settimane, mesi o anni e ultime letture.
 
 ## Installazione
 

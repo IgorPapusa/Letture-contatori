@@ -1,5 +1,8 @@
-"""Integrazione Letture contatori v1.1.1: salva letture di gas e acqua in JSON ed Excel."""
+"""Integrazione Letture contatori v1.2.0: salva letture di gas e acqua in JSON ed Excel."""
+import base64
 import logging
+import re
+from http import HTTPStatus
 from pathlib import Path
 
 import voluptuous as vol
@@ -14,7 +17,7 @@ import homeassistant.helpers.config_validation as cv
 from .letture_core import CARTELLA, TIPI, carica, percorsi, salva_lettura
 
 DOMAIN = "letture_contatori"
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 CARD_URL = f"/{DOMAIN}/letture-card.js"
 CARD_PATH = Path(__file__).parent / "www" / "letture-card.js"
 
@@ -59,6 +62,35 @@ class StoricoView(HomeAssistantView):
         json_file, _ = percorsi(self.base)
         dati = await hass.async_add_executor_job(carica, json_file)
         return self.json(dati)
+
+
+class FotoView(HomeAssistantView):
+    """Riceve la foto del contatore e la salva in data_path/letture_contatori/foto."""
+
+    url = "/api/letture_contatori/foto"
+    name = "api:letture_contatori:foto"
+    requires_auth = True
+
+    def __init__(self, base: str) -> None:
+        self.base = base
+
+    async def post(self, request):
+        hass = request.app["hass"]
+        body = await request.json()
+        nome = str(body.get("nome", ""))
+        immagine = str(body.get("immagine", ""))
+        if not re.fullmatch(r"[0-9A-Za-z_\-]+\.jpg", nome) or "," not in immagine:
+            return self.json_message("Dati foto non validi", HTTPStatus.BAD_REQUEST)
+        dati = base64.b64decode(immagine.split(",", 1)[1])
+        cartella = Path(self.base) / CARTELLA / "foto"
+
+        def _scrivi() -> None:
+            cartella.mkdir(parents=True, exist_ok=True)
+            (cartella / nome).write_bytes(dati)
+
+        await hass.async_add_executor_job(_scrivi)
+        _LOGGER.info("Foto salvata: %s", cartella / nome)
+        return self.json({"ok": True, "file": nome})
 
 
 def _attributi(tipo: str, record: dict) -> dict:
@@ -122,6 +154,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         [StaticPathConfig(CARD_URL, str(CARD_PATH), False)]
     )
     hass.http.register_view(StoricoView(base))
+    hass.http.register_view(FotoView(base))
     # Carica la card automaticamente in ogni dashboard, senza risorse da aggiungere a mano.
     add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
 

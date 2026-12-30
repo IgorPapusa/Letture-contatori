@@ -1,13 +1,18 @@
-// Card Letture contatori v1.1.1: selettore Acqua/Gas, statistiche, grafico, inserimento lettura a ruote.
-const LETTURE_VERSION = '1.1.1';
+// Card Letture contatori v1.2.0: colori per contatore, fotocamera, lettura automatica e statistiche.
+const LETTURE_VERSION = '1.2.0';
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
   { tipo: 'Gas', entity: 'input_number.lettura_contatore_gas' },
 ];
+const TEMI = {
+  Acqua: { acc: '#3b9ae1', chiaro: '#7cc4ff', sfondo: '#0b2a47' },
+  Gas: { acc: '#fb923c', chiaro: '#ffd08a', sfondo: '#2e1a0a' },
+};
 const MESI_BREVI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 const PERIODI = [['giorni', 'Giorni'], ['settimane', 'Settimane'], ['mesi', 'Mesi'], ['anni', 'Anni']];
 const CIFRE_INTERE = 6;
 const CIFRE_DECIMALI = 3;
+const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
 
 class LettureCard extends HTMLElement {
   setConfig(config) {
@@ -24,8 +29,8 @@ class LettureCard extends HTMLElement {
     this._tipo = this._cfg.contatori[0].tipo;
     this._periodi = {};
     this._pendente = {};
+    this._foto = {};
     this._popup = null;
-    this._popupMsg = '';
     this._drag = null;
   }
 
@@ -55,12 +60,12 @@ class LettureCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; }
-        ha-card { background: #0f2a4a; color: #fff; padding: 14px; border-radius: 16px; box-sizing: border-box; }
-        h2 { margin: 0 0 10px; font-size: 15px; letter-spacing: .5px; color: #fb923c; text-transform: uppercase; }
+        ha-card { --acc: #3b9ae1; --chiaro: #7cc4ff; background: #0b2a47; color: #fff; padding: 14px; border-radius: 16px; box-sizing: border-box; transition: background .3s; }
+        h2 { margin: 0 0 10px; font-size: 15px; letter-spacing: .5px; color: var(--acc); text-transform: uppercase; }
         .switch { display: flex; gap: 6px; margin-bottom: 12px; }
         .switch button { flex: 1; height: 34px; background: rgba(255,255,255,.08); color: #fff; font-weight: 600; }
-        .switch button.attivo { background: #fb923c; color: #0f2a4a; font-weight: 800; }
-        .nome { font-weight: 700; font-size: 15px; }
+        .switch button.attivo { background: var(--acc); color: #0b1d33; font-weight: 800; }
+        .nome { font-weight: 700; font-size: 15px; color: var(--chiaro); }
         .val { font-size: 28px; font-weight: 800; margin: 4px 0 2px; }
         .val small { font-size: 14px; color: rgba(255,255,255,.6); margin-left: 4px; }
         .sub { font-size: 12px; color: rgba(255,255,255,.65); margin-top: 3px; }
@@ -70,42 +75,45 @@ class LettureCard extends HTMLElement {
         .box span { font-size: 9px; color: rgba(255,255,255,.6); }
         .per { display: flex; gap: 4px; margin: 6px 0; }
         .per button { flex: 1; height: 28px; font-size: 12px; background: rgba(255,255,255,.08); color: #fff; font-weight: 500; }
-        .per button.attivo { background: #10b981; font-weight: 700; }
+        .per button.attivo { background: var(--acc); color: #0b1d33; font-weight: 700; }
         .grafico { display: flex; gap: 3px; height: 100px; align-items: flex-end; margin-top: 6px; }
         .barra { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
         .colonna { width: 100%; height: 80px; display: flex; align-items: flex-end; }
-        .fill { width: 100%; background: #10b981; border-radius: 3px 3px 0 0; min-height: 1px; }
+        .fill { width: 100%; background: var(--acc); border-radius: 3px 3px 0 0; min-height: 1px; }
         .etich { font-size: 9px; color: rgba(255,255,255,.6); margin-top: 3px; white-space: nowrap; }
         .totali { display: flex; justify-content: space-between; font-size: 11px; color: rgba(255,255,255,.65); margin-top: 6px; flex-wrap: wrap; gap: 4px; }
         .ultime { margin-top: 10px; }
-        .ultime h3 { margin: 0 0 4px; font-size: 12px; }
+        .ultime h3 { margin: 0 0 4px; font-size: 12px; color: var(--chiaro); }
         .ultima-riga { display: flex; justify-content: space-between; font-size: 12px; padding: 4px 0; border-top: 1px solid rgba(255,255,255,.08); }
         .riga { display: flex; gap: 6px; margin-top: 12px; }
         .campo { flex: 1; min-width: 0; height: 38px; box-sizing: border-box; padding: 0 10px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.15); background: rgba(0,0,0,.25); color: #fff; font-size: 14px; display: flex; align-items: center; cursor: pointer; }
         .campo.vuoto { color: rgba(255,255,255,.45); }
-        button { height: 38px; padding: 0 12px; border-radius: 12px; border: none; background: linear-gradient(135deg,#22c55e,#15803d); color: #fff; font-weight: 700; cursor: pointer; }
+        button { height: 38px; padding: 0 12px; border-radius: 12px; border: none; background: var(--acc); color: #0b1d33; font-weight: 700; cursor: pointer; }
         button:disabled { opacity: .45; cursor: default; }
-        button.secondario { background: rgba(255,255,255,.1); font-weight: 500; }
+        button.secondario { background: rgba(255,255,255,.1); color: #fff; font-weight: 500; }
+        button.foto-ok { background: #10b981; color: #fff; }
         .msg { font-size: 12px; min-height: 16px; margin-top: 6px; color: #4ade80; }
         .msg.err { color: #f87171; }
         .versione { font-size: 10px; color: rgba(255,255,255,.4); text-align: right; margin-top: 6px; }
 
-        .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 999; }
+        .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 999; --acc: #3b9ae1; --chiaro: #7cc4ff; }
         .overlay.nascosto { display: none; }
-        .popup { width: min(360px, 94vw); background: #1c1c1e; color: #fff; border-radius: 16px; overflow: hidden; font-family: inherit; }
-        .pop-top { height: 130px; background: #2a2a2c; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; gap: 6px; }
-        .pop-top .icona { font-size: 40px; color: #3b9ae1; }
+        .popup { width: min(360px, 94vw); background: #1c1c1e; color: #fff; border-radius: 16px; overflow: hidden; }
+        .pop-top { height: 120px; background: #2a2a2c; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; gap: 4px; }
+        .pop-top .icona { font-size: 36px; color: var(--acc); }
+        .pop-top span { font-size: 13px; }
         .pop-top small { color: rgba(255,255,255,.5); font-size: 11px; }
         .pop-info { padding: 10px 14px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,.08); display: flex; justify-content: space-between; }
-        .pop-titolo { padding: 10px 14px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,.08); display: flex; justify-content: space-between; align-items: center; }
-        .pop-titolo .x { cursor: pointer; font-size: 16px; padding: 0 4px; }
+        .pop-titolo { padding: 10px 14px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,.08); display: flex; justify-content: space-between; align-items: center; color: var(--chiaro); }
+        .pop-titolo .x { cursor: pointer; font-size: 16px; padding: 0 4px; color: #fff; }
         .ruote { display: flex; justify-content: center; align-items: center; gap: 2px; padding: 10px 6px; background: #000; user-select: none; touch-action: none; }
         .col { width: 26px; height: 120px; display: flex; flex-direction: column; justify-content: center; align-items: center; cursor: ns-resize; touch-action: none; }
         .col .n { font-size: 16px; line-height: 26px; color: rgba(255,255,255,.25); font-weight: 700; }
-        .col .n.cur { font-size: 26px; line-height: 40px; color: #3b9ae1; }
-        .col.dec .n.cur { color: #e5484d; }
+        .col .n.cur { font-size: 26px; line-height: 40px; color: var(--acc); }
+        .col.dec .n.cur { color: var(--chiaro); }
         .virgola { color: #fff; font-size: 22px; font-weight: 700; padding: 0 2px; }
         .pop-msg { min-height: 16px; font-size: 12px; color: #f87171; padding: 6px 14px 0; }
+        .pop-msg.ok { color: #4ade80; }
         .pop-foot { display: flex; gap: 8px; padding: 10px 14px 14px; }
         .pop-foot button { flex: 1; }
       </style>
@@ -114,12 +122,13 @@ class LettureCard extends HTMLElement {
         <div id="contenuto"></div>
         <div class="versione">v${LETTURE_VERSION}</div>
       </ha-card>
+      <input type="file" id="cam" accept="image/*" capture="environment" hidden>
       <div class="overlay nascosto" id="ov">
         <div class="popup">
           <div class="pop-top" id="scan">
             <div class="icona">⛶</div>
-            <span>Scansiona il contatore</span>
-            <small>Disponibile nella versione 1.2.0</small>
+            <span>Scatta foto del contatore</span>
+            <small>Il numero viene letto dalla foto, poi lo controlli</small>
           </div>
           <div class="pop-info"><span>Data</span><b id="pop-data"></b></div>
           <div class="pop-titolo"><span id="pop-titolo"></span><span class="x" id="pop-chiudi">✕</span></div>
@@ -139,8 +148,16 @@ class LettureCard extends HTMLElement {
       const per = e.target.closest('[data-periodo]');
       if (per) { this._periodi[this._tipo] = per.dataset.periodo; this._firma = null; this._render(); return; }
       if (e.target.closest('[data-apri]')) { this._apriPopup(); return; }
+      if (e.target.closest('[data-foto]')) { this._apriCamera(); return; }
       if (e.target.closest('[data-salva]')) { this._salva(); }
     });
+
+    r.getElementById('cam').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (file) this._fotoScelta(file);
+    });
+    r.getElementById('scan').addEventListener('click', () => this._apriCamera());
 
     const ruote = r.getElementById('ruote');
     ruote.addEventListener('pointerdown', (e) => {
@@ -167,9 +184,6 @@ class LettureCard extends HTMLElement {
       this._renderRuote();
     }, { passive: false });
 
-    r.getElementById('scan').addEventListener('click', () => {
-      r.getElementById('pop-msg').textContent = 'La scansione con la fotocamera arriva nella versione 1.2.0.';
-    });
     r.getElementById('pop-chiudi').addEventListener('click', () => this._chiudiPopup());
     r.getElementById('pop-annulla').addEventListener('click', () => this._chiudiPopup());
     r.getElementById('pop-imposta').addEventListener('click', () => this._imposta());
@@ -185,9 +199,7 @@ class LettureCard extends HTMLElement {
     return v ? new Date(v).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '';
   }
 
-  _config(tipo) {
-    return this._cfg.contatori.find((c) => c.tipo === tipo);
-  }
+  _config(tipo) { return this._cfg.contatori.find((c) => c.tipo === tipo); }
 
   _valoreAttuale(tipo) {
     const s = this._hass.states[this._config(tipo).entity];
@@ -274,11 +286,25 @@ class LettureCard extends HTMLElement {
       st: this._storico ? Object.values(this._storico).map((a) => a.length) : null,
       p: this._periodi,
       pend: this._pendente,
+      foto: Object.keys(this._foto),
       m: this._messaggio,
     });
     if (firma === this._firma) return;
     this._firma = firma;
+    this._applicaTema();
     r.getElementById('contenuto').innerHTML = this._vista();
+  }
+
+  _applicaTema() {
+    const t = TEMI[this._tipo];
+    const r = this.shadowRoot;
+    const card = r.querySelector('ha-card');
+    card.style.setProperty('--acc', t.acc);
+    card.style.setProperty('--chiaro', t.chiaro);
+    card.style.background = t.sfondo;
+    const ov = r.getElementById('ov');
+    ov.style.setProperty('--acc', t.acc);
+    ov.style.setProperty('--chiaro', t.chiaro);
   }
 
   _vista() {
@@ -290,6 +316,7 @@ class LettureCard extends HTMLElement {
     const st = this._statistiche(storico);
     const attuale = this._valoreAttuale(tipo);
     const pendente = this._pendente[tipo];
+    const fotoAllegata = !!this._foto[tipo];
     const msg = this._messaggio && this._messaggio.tipo === tipo ? this._messaggio : null;
 
     const switch_ = this._cfg.contatori.map((x) =>
@@ -328,24 +355,99 @@ class LettureCard extends HTMLElement {
       <div class="riga">
         <div class="campo ${pendente == null ? 'vuoto' : ''}" data-apri="1">${pendente == null ? 'Nuova lettura' : this._fmt(pendente) + ' m³'}</div>
         <button type="button" data-salva="1" ${pendente == null ? 'disabled' : ''}>Salva</button>
-        <button type="button" class="secondario" disabled title="Disponibile nella versione 1.2.0">📷 Foto</button>
+        <button type="button" data-foto="1" class="${fotoAllegata ? 'foto-ok' : 'secondario'}">📷 Foto${fotoAllegata ? ' ✓' : ''}</button>
       </div>
       <div class="msg ${msg && msg.err ? 'err' : ''}">${msg ? msg.testo : ''}</div>`;
   }
 
-  _apriPopup() {
+  _apriCamera() {
+    this.shadowRoot.getElementById('cam').click();
+  }
+
+  _comprimi(file) {
+    return new Promise((res, rej) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const max = 1280;
+        const k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k);
+        c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        res(c.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = () => rej(new Error('immagine non valida'));
+      img.src = url;
+    });
+  }
+
+  _caricaTesseract() {
+    if (window.Tesseract) return Promise.resolve();
+    return new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = TESSERACT_URL;
+      s.onload = res;
+      s.onerror = () => rej(new Error('Tesseract non caricato'));
+      document.head.appendChild(s);
+    });
+  }
+
+  async _leggiCifre(dataUrl) {
+    try {
+      await this._caricaTesseract();
+      const worker = await window.Tesseract.createWorker('eng');
+      await worker.setParameters({ tessedit_char_whitelist: '0123456789' });
+      const { data } = await worker.recognize(dataUrl);
+      await worker.terminate();
+      const numeri = (data.text.match(/\d{4,}/g) || []).sort((a, b) => b.length - a.length);
+      return numeri.length ? Number(numeri[0].slice(-CIFRE_INTERE)) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async _fotoScelta(file) {
     const tipo = this._tipo;
-    const attuale = this._valoreAttuale(tipo) || 0;
-    const base = this._pendente[tipo] != null ? this._pendente[tipo] : attuale;
+    this._messaggio = { tipo, err: false, testo: 'Lettura della foto in corso…' };
+    this._firma = null;
+    this._render();
+    let dataUrl;
+    try {
+      dataUrl = await this._comprimi(file);
+    } catch (e) {
+      this._messaggio = { tipo, err: true, testo: 'Foto non valida' };
+      this._firma = null;
+      this._render();
+      return;
+    }
+    this._foto[tipo] = dataUrl;
+    const letto = await this._leggiCifre(dataUrl);
+    this._messaggio = null;
+    this._apriPopup(letto);
+    this._popupMsg = letto != null
+      ? 'Numero riconosciuto dalla foto: controllalo e premi Imposta.'
+      : 'Numero non riconosciuto: inserisci la lettura a mano.';
+    this.shadowRoot.getElementById('pop-msg').textContent = this._popupMsg;
+    this.shadowRoot.getElementById('pop-msg').className = 'pop-msg' + (letto != null ? ' ok' : '');
+  }
+
+  _apriPopup(valoreIniziale) {
+    const tipo = this._tipo;
+    let base = this._pendente[tipo] != null ? this._pendente[tipo] : (this._valoreAttuale(tipo) || 0);
+    if (valoreIniziale != null) base = valoreIniziale;
     const intero = Math.floor(base);
     const decimali = Math.round((base - intero) * Math.pow(10, CIFRE_DECIMALI));
     const cifreInt = String(intero).padStart(CIFRE_INTERE, '0').slice(-CIFRE_INTERE).split('').map(Number);
     const cifreDec = String(decimali).padStart(CIFRE_DECIMALI, '0').split('').map(Number);
     this._popup = { tipo, cifre: [...cifreInt, ...cifreDec] };
+    this._applicaTema();
     const r = this.shadowRoot;
     r.getElementById('pop-titolo').textContent = `Lettura del contatore «${tipo}»`;
     r.getElementById('pop-data').textContent = new Date().toLocaleString('it-IT', { dateStyle: 'long', timeStyle: 'short' });
     r.getElementById('pop-msg').textContent = '';
+    r.getElementById('pop-msg').className = 'pop-msg';
     this._renderRuote();
     r.getElementById('ov').classList.remove('nascosto');
   }
@@ -381,7 +483,9 @@ class LettureCard extends HTMLElement {
     const valore = this._valoreRuote();
     const attuale = this._valoreAttuale(tipo);
     if (attuale !== null && valore < attuale) {
-      this.shadowRoot.getElementById('pop-msg').textContent = `La lettura non può essere più bassa di ${this._fmt(attuale)}`;
+      const p = this.shadowRoot.getElementById('pop-msg');
+      p.textContent = `La lettura non può essere più bassa di ${this._fmt(attuale)}`;
+      p.className = 'pop-msg';
       return;
     }
     this._pendente[tipo] = valore;
@@ -391,12 +495,25 @@ class LettureCard extends HTMLElement {
     this._render();
   }
 
+  _nomeFoto(tipo, valore) {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()}_${p(d.getHours())}${p(d.getMinutes())}_${tipo}_${Math.floor(valore)}.jpg`;
+  }
+
   async _salva() {
     const tipo = this._tipo;
     const valore = this._pendente[tipo];
     if (valore == null) return;
     try {
       await this._hass.callService('letture_contatori', 'salva_lettura', { tipo, valore });
+      if (this._foto[tipo]) {
+        await this._hass.callApi('POST', 'letture_contatori/foto', {
+          nome: this._nomeFoto(tipo, valore),
+          immagine: this._foto[tipo],
+        });
+        delete this._foto[tipo];
+      }
       delete this._pendente[tipo];
       this._messaggio = { tipo, err: false, testo: 'Lettura salvata' };
       this._storico = null;
@@ -413,5 +530,5 @@ class LettureCard extends HTMLElement {
 
 customElements.define('letture-card', LettureCard);
 window.customCards = window.customCards || [];
-window.customCards.push({ type: 'letture-card', name: 'Letture contatori', description: 'Lettura gas e acqua con statistiche e inserimento a ruote' });
+window.customCards.push({ type: 'letture-card', name: 'Letture contatori', description: 'Lettura gas e acqua con fotocamera, statistiche e grafici' });
 console.info(`%c LETTURE-CARD %c v${LETTURE_VERSION} `, 'color:#fff;background:#fb923c;font-weight:700', 'color:#fb923c;background:#0f2a4a;font-weight:700');
