@@ -1,0 +1,92 @@
+"""Integrazione Letture contatori v1.0.0: salva letture di gas e acqua in JSON ed Excel."""
+import logging
+from pathlib import Path
+
+import voluptuous as vol
+
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError
+import homeassistant.helpers.config_validation as cv
+
+from .letture_core import TIPI, carica, percorsi, salva_lettura
+
+DOMAIN = "letture_contatori"
+VERSION = "1.0.0"
+CARD_URL = f"/{DOMAIN}/letture-card.js"
+CARD_PATH = Path(__file__).parent / "www" / "letture-card.js"
+
+_LOGGER = logging.getLogger(__name__)
+
+CONFIG_SCHEMA = vol.Schema(
+    {
+        vol.Optional(DOMAIN): vol.Any(
+            None,
+            {vol.Optional("media_path", default="/media"): cv.string},
+        )
+    },
+    extra=vol.ALLOW_EXTRA,
+)
+
+SERVICE_SCHEMA = vol.Schema(
+    {
+        vol.Required("tipo"): vol.In(TIPI),
+        vol.Required("valore"): vol.Coerce(float),
+    }
+)
+
+
+def _attributi(tipo: str, record: dict) -> dict:
+    return {
+        "unita": "m³",
+        "friendly_name": f"Contatore {tipo.lower()}",
+        "data": record.get("data"),
+        "consumo": record.get("consumo"),
+        "giorni": record.get("giorni"),
+        "media_giornaliera": record.get("media_giornaliera"),
+        "media_30": record.get("media_30"),
+    }
+
+
+def _imposta_stato(hass: HomeAssistant, tipo: str, record: dict) -> None:
+    hass.states.async_set(
+        f"sensor.letture_{tipo.lower()}",
+        record["valore"],
+        _attributi(tipo, record),
+    )
+
+
+def _avvio(media: str) -> dict:
+    json_file, _ = percorsi(media)
+    return carica(json_file)
+
+
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    """Registra servizio, card e stati iniziali."""
+    conf = config.get(DOMAIN) or {}
+    media = conf.get("media_path", "/media")
+    hass.data[DOMAIN] = {"media": media}
+
+    await hass.http.async_register_static_path(
+        [StaticPathConfig(CARD_URL, str(CARD_PATH), False)]
+    )
+
+    dati = await hass.async_add_executor_job(_avvio, media)
+    for tipo in TIPI:
+        storico = dati.get(tipo, [])
+        if storico:
+            _imposta_stato(hass, tipo, storico[-1])
+
+    async def _salva(call: ServiceCall) -> None:
+        tipo = call.data["tipo"]
+        valore = call.data["valore"]
+        try:
+            record = await hass.async_add_executor_job(salva_lettura, media, tipo, valore)
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        _imposta_stato(hass, tipo, record)
+        _LOGGER.info("Lettura %s salvata: %s", tipo, valore)
+
+    hass.services.async_register(DOMAIN, "salva_lettura", _salva, schema=SERVICE_SCHEMA)
+    _LOGGER.info("Letture contatori v%s avviata", VERSION)
+    return True

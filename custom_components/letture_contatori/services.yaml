@@ -1,0 +1,20 @@
+salva_lettura:
+  name: Salva lettura
+  description: Registra una nuova lettura di gas o acqua.
+  fields:
+    tipo:
+      name: Tipo
+      required: true
+      selector:
+        select:
+          options:
+            - Gas
+            - Acqua
+    valore:
+      name: Lettura
+      required: true
+      selector:
+        number:
+          min: 0
+          mode: box
+          step: 0.001
