@@ -1,26 +1,34 @@
-// Card Letture contatori v1.5.3: acqua, gas e filtri Waterdrop con scadenze automatiche.
-const LETTURE_VERSION = '1.5.3';
+// Card Letture contatori v1.6.0: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
+const LETTURE_VERSION = '1.6.0';
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
   { tipo: 'Gas', entity: 'input_number.lettura_contatore_gas' },
 ];
 const TEMI = {
-  Acqua: { acc: '#3b9ae1', chiaro: '#7cc4ff', sfondo: '#0b2a47' },
-  Gas: { acc: '#fb923c', chiaro: '#ffd08a', sfondo: '#2e1a0a' },
-  Filtro: { acc: '#14b8a6', chiaro: '#5eead4', sfondo: '#0a2e2c' },
+  Acqua: { acc: '#3b9ae1', chiaro: '#7cc4ff', sfondo: '#0b2a47', icona: 'goccia' },
+  Gas: { acc: '#fb923c', chiaro: '#ffd08a', sfondo: '#2e1a0a', icona: 'fiamma' },
+  Filtro: { acc: '#14b8a6', chiaro: '#5eead4', sfondo: '#0a2e2c', icona: null },
 };
 const TAB_FILTRO = 'Filtro';
+const ETICHETTE_TAB = { Filtro: 'Filtro WaterDrop' };
 const FILTRI_INFO = [
-  { cod: 'PP', mesi: 6, colore: '#22c55e' },
-  { cod: 'GC', mesi: 12, colore: '#3b9ae1' },
-  { cod: 'CT', mesi: 18, colore: '#fb923c' },
+  { cod: 'PP', mesi: 6, colore: '#22c55e', foto: '/local/foto-pkg/waterdrop-PP.png' },
+  { cod: 'GC', mesi: 12, colore: '#3b9ae1', foto: '/local/foto-pkg/waterdrop-GC.png' },
+  { cod: 'CT', mesi: 18, colore: '#fb923c', foto: '/local/foto-pkg/waterdrop-CT.png' },
 ];
 const GIORNI_AVVISO = 15;
 const MESI_BREVI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
-const PERIODI = [['giorni', 'Giorni'], ['settimane', 'Settimane'], ['mesi', 'Mesi'], ['anni', 'Anni']];
+const PERIODI = [
+  ['giorni', 'Giorni', '#f59e0b'],
+  ['settimane', 'Settimane', '#10b981'],
+  ['mesi', 'Mesi', '#8b5cf6'],
+  ['anni', 'Anni', '#ec4899'],
+];
 const CIFRE_INTERE = 6;
 const CIFRE_DECIMALI = 3;
 const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+const SVG_GOCCIA = '<svg viewBox="0 0 24 24"><path d="M12 2.5C12 2.5 5 10.2 5 15a7 7 0 0 0 14 0c0-4.8-7-12.5-7-12.5z"/></svg>';
+const SVG_FIAMMA = '<svg viewBox="0 0 24 24"><path d="M12 2c.4 3.2 4.5 5.6 4.5 10.2A4.5 4.5 0 0 1 12 16.5 4.5 4.5 0 0 1 7.5 12.2c0-1.9.9-3.4 2-4.6.2 1.5.9 2.4 1.8 2.9C10.8 7.4 11.5 4.6 12 2z"/></svg>';
 
 class LettureCard extends HTMLElement {
   setConfig(config) {
@@ -47,7 +55,6 @@ class LettureCard extends HTMLElement {
 
   getCardSize() { return 12; }
 
-  // Nelle viste a sezioni la card occupa tutta la larghezza disponibile della riga.
   getGridOptions() {
     return { columns: 12, min_columns: 6, max_columns: 12, rows: 'auto', min_rows: 8 };
   }
@@ -89,99 +96,110 @@ class LettureCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; }
-        ha-card { --acc: #3b9ae1; --chiaro: #7cc4ff; background: #0b2a47; color: #fff; padding: 14px; border-radius: 16px; box-sizing: border-box; transition: background .3s; container-type: inline-size; }
-        h2 { margin: 0 0 10px; font-size: 15px; letter-spacing: .5px; color: var(--acc); text-transform: uppercase; }
-        .switch { display: flex; gap: 6px; margin-bottom: 12px; }
-        .switch button { flex: 1; height: 34px; background: rgba(255,255,255,.08); color: #fff; font-weight: 600; }
+        ha-card { --acc: #3b9ae1; --chiaro: #7cc4ff; position: relative; overflow: hidden; background: #0b2a47; color: #fff; padding: 16px; border-radius: 16px; box-sizing: border-box; transition: background .3s; container-type: inline-size; }
+        .contenuto-card { position: relative; z-index: 1; }
+        .icona-sfondo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(58%, 340px); aspect-ratio: 1; opacity: .13; pointer-events: none; z-index: 0; }
+        .icona-sfondo svg { width: 100%; height: 100%; fill: var(--acc); }
+        .intest { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        h2 { margin: 0; font-size: 18px; letter-spacing: .5px; color: var(--acc); text-transform: uppercase; }
+        .ver { font-size: 12px; color: rgba(255,255,255,.55); }
+        .barra-top { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
+        .barra-top .switch { flex: 1; display: flex; gap: 8px; }
+        .switch button { flex: 1; height: 40px; font-size: 15px; background: rgba(255,255,255,.08); color: #fff; font-weight: 700; }
         .switch button.attivo { background: var(--acc); color: #0b1d33; font-weight: 800; }
-        .nome { font-weight: 700; font-size: 15px; color: var(--chiaro); }
-        .val { font-size: 28px; font-weight: 800; margin: 4px 0 2px; }
-        .val small { font-size: 14px; color: rgba(255,255,255,.6); margin-left: 4px; }
-        .sub { font-size: 12px; color: rgba(255,255,255,.65); margin-top: 3px; }
-        .stat { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 10px 0; }
-        .box { background: rgba(255,255,255,.06); border-radius: 10px; padding: 7px 2px; text-align: center; }
-        .box b { display: block; font-size: 13px; }
-        .box span { font-size: 9px; color: rgba(255,255,255,.6); }
-        .per { display: flex; gap: 4px; margin: 6px 0; }
-        .per button { flex: 1; height: 28px; font-size: 12px; background: rgba(255,255,255,.08); color: #fff; font-weight: 500; }
-        .per button.attivo { background: var(--acc); color: #0b1d33; font-weight: 700; }
-        .grafico { display: flex; gap: 3px; height: 100px; align-items: flex-end; margin-top: 6px; }
+        .excel { height: 40px; font-size: 14px; background: rgba(255,255,255,.12); color: #fff; font-weight: 700; white-space: nowrap; }
+        .nome { font-weight: 700; font-size: 18px; color: var(--chiaro); }
+        .val { font-size: 38px; font-weight: 800; margin: 6px 0 4px; }
+        .val small { font-size: 18px; color: rgba(255,255,255,.6); margin-left: 4px; }
+        .sub { font-size: 14px; color: rgba(255,255,255,.7); margin-top: 4px; }
+        .stat { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+        .box { background: rgba(255,255,255,.07); border-radius: 12px; padding: 10px 4px; text-align: center; }
+        .box b { display: block; font-size: 17px; }
+        .box span { font-size: 12px; color: rgba(255,255,255,.65); }
+        .per { display: flex; gap: 6px; margin: 6px 0 10px; }
+        .per button { flex: 1; height: 36px; font-size: 14px; background: rgba(255,255,255,.08); color: #fff; font-weight: 600; }
+        .per button.attivo { background: var(--pc); color: #0b1d33; font-weight: 800; }
+        .grafico { display: flex; gap: 4px; height: 140px; align-items: flex-end; margin-top: 8px; }
         .barra { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
-        .colonna { width: 100%; height: 80px; display: flex; align-items: flex-end; }
-        .fill { width: 100%; background: var(--acc); border-radius: 3px 3px 0 0; min-height: 1px; }
-        .etich { font-size: 9px; color: rgba(255,255,255,.6); margin-top: 3px; white-space: nowrap; }
-        .totali { display: flex; justify-content: space-between; font-size: 11px; color: rgba(255,255,255,.65); margin-top: 6px; flex-wrap: wrap; gap: 4px; }
-        .ultime { margin-top: 10px; }
-        .ultime h3 { margin: 0 0 4px; font-size: 12px; color: var(--chiaro); }
-        .ultima-riga { display: flex; justify-content: space-between; font-size: 12px; padding: 4px 0; border-top: 1px solid rgba(255,255,255,.08); }
-        .riga { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-        .campo { flex: 1 1 140px; min-width: 0; height: 38px; box-sizing: border-box; padding: 0 10px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.15); background: rgba(0,0,0,.25); color: #fff; font-size: 14px; display: flex; align-items: center; cursor: pointer; }
-        .campo.vuoto { color: rgba(255,255,255,.45); }
-        button { flex: 0 0 auto; white-space: nowrap; height: 38px; padding: 0 12px; border-radius: 12px; border: none; background: var(--acc); color: #0b1d33; font-weight: 700; cursor: pointer; }
+        .colonna { width: 100%; height: 118px; display: flex; align-items: flex-end; }
+        .fill { width: 100%; background: var(--acc); border-radius: 4px 4px 0 0; min-height: 1px; }
+        .etich { font-size: 12px; color: rgba(255,255,255,.7); margin-top: 4px; white-space: nowrap; }
+        .totali { display: flex; justify-content: space-between; font-size: 13px; color: rgba(255,255,255,.75); margin-top: 10px; flex-wrap: wrap; gap: 6px; }
+        .ultime { margin-top: 12px; }
+        .ultime h3 { margin: 0 0 6px; font-size: 15px; color: var(--chiaro); }
+        .ultima-riga { display: flex; justify-content: space-between; font-size: 14px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.1); }
+        .fondo { margin-top: 14px; }
+        .riga { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .campo { flex: 0 0 220px; max-width: 100%; min-width: 0; height: 42px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.2); background: rgba(0,0,0,.3); color: #fff; font-size: 15px; display: flex; align-items: center; cursor: pointer; }
+        .campo.vuoto { color: rgba(255,255,255,.5); }
+        button { flex: 0 0 auto; white-space: nowrap; height: 42px; padding: 0 16px; border-radius: 12px; border: none; background: var(--acc); color: #0b1d33; font-weight: 800; font-size: 15px; cursor: pointer; }
         button:disabled { opacity: .45; cursor: default; }
-        button.secondario { background: rgba(255,255,255,.1); color: #fff; font-weight: 500; }
+        button.secondario { background: rgba(255,255,255,.12); color: #fff; font-weight: 600; }
         button.foto-ok { background: #10b981; color: #fff; }
-        .msg { font-size: 12px; min-height: 16px; margin-top: 6px; color: #4ade80; }
+        .msg { font-size: 14px; min-height: 18px; margin-top: 8px; color: #4ade80; }
         .msg.err { color: #f87171; }
-        .versione { font-size: 10px; color: rgba(255,255,255,.4); text-align: right; margin-top: 6px; }
-
+        .corpo { display: flex; flex-direction: column; gap: 14px; }
+        .avviso { background: #7f1d1d; color: #fff; padding: 10px 12px; border-radius: 10px; font-size: 14px; margin-bottom: 12px; }
+        .filtri-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .colf { position: relative; overflow: hidden; min-height: 340px; background: rgba(0,0,0,.25); border-radius: 14px; border-top: 5px solid var(--c); }
+        .colf .foto-colonna { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: .3; pointer-events: none; z-index: 0; }
+        .colf .dentro { position: relative; z-index: 1; padding: 10px 8px; display: flex; flex-direction: column; gap: 6px; height: 100%; box-sizing: border-box; }
+        .colf .cod { font-size: 26px; font-weight: 800; color: var(--c); }
+        .colf .durata { font-size: 14px; color: rgba(255,255,255,.75); }
+        .colf .lbl { font-size: 13px; color: rgba(255,255,255,.75); }
+        .colf input[type=date] { width: 100%; box-sizing: border-box; height: 36px; font-size: 14px; padding: 0 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.35); color: #fff; }
+        .colf .scad { font-size: 13px; color: rgba(255,255,255,.75); }
+        .colf .scad b { font-size: 15px; color: #fff; }
+        .colf .stato { font-size: 14px; min-height: 34px; }
+        .stato.ok { color: #4ade80; }
+        .stato.warn { color: #fbbf24; font-weight: 700; }
+        .stato.scaduto { color: #f87171; font-weight: 800; }
+        .colf button { width: 100%; height: 36px; font-size: 14px; background: var(--c); color: #0b1d33; }
+        .storico-cambi { margin-top: 4px; font-size: 13px; color: rgba(255,255,255,.8); }
+        .storico-cambi h4 { margin: 0 0 4px; font-size: 13px; color: var(--c); }
+        .storico-cambi div { padding: 3px 0; border-top: 1px solid rgba(255,255,255,.12); }
+        .pop-msg { min-height: 16px; font-size: 13px; color: #f87171; padding: 6px 14px 0; }
+        .pop-msg.ok { color: #4ade80; }
         .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 999; --acc: #3b9ae1; --chiaro: #7cc4ff; }
         .overlay.nascosto { display: none; }
         .popup { width: min(360px, 94vw); background: #1c1c1e; color: #fff; border-radius: 16px; overflow: hidden; }
         .pop-top { height: 120px; background: #2a2a2c; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; gap: 4px; }
         .pop-top .icona { font-size: 36px; color: var(--acc); }
-        .pop-top span { font-size: 13px; }
-        .pop-top small { color: rgba(255,255,255,.5); font-size: 11px; }
-        .pop-info { padding: 10px 14px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,.08); display: flex; justify-content: space-between; }
-        .pop-titolo { padding: 10px 14px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,.08); display: flex; justify-content: space-between; align-items: center; color: var(--chiaro); }
-        .pop-titolo .x { cursor: pointer; font-size: 16px; padding: 0 4px; color: #fff; }
+        .pop-top span { font-size: 14px; }
+        .pop-top small { color: rgba(255,255,255,.5); font-size: 12px; }
+        .pop-info { padding: 10px 14px; font-size: 14px; border-bottom: 1px solid rgba(255,255,255,.08); display: flex; justify-content: space-between; }
+        .pop-titolo { padding: 10px 14px; font-size: 14px; border-bottom: 1px solid rgba(255,255,255,.08); display: flex; justify-content: space-between; align-items: center; color: var(--chiaro); }
+        .pop-titolo .x { cursor: pointer; font-size: 18px; padding: 0 4px; color: #fff; }
         .ruote { display: flex; justify-content: center; align-items: center; gap: 2px; padding: 10px 6px; background: #000; user-select: none; touch-action: none; }
-        .col { width: 26px; height: 120px; display: flex; flex-direction: column; justify-content: center; align-items: center; cursor: ns-resize; touch-action: none; }
-        .col .n { font-size: 16px; line-height: 26px; color: rgba(255,255,255,.25); font-weight: 700; }
-        .col .n.cur { font-size: 26px; line-height: 40px; color: var(--acc); }
+        .col { width: 28px; height: 120px; display: flex; flex-direction: column; justify-content: center; align-items: center; cursor: ns-resize; touch-action: none; }
+        .col .n { font-size: 17px; line-height: 26px; color: rgba(255,255,255,.25); font-weight: 700; }
+        .col .n.cur { font-size: 28px; line-height: 40px; color: var(--acc); }
         .col.dec .n.cur { color: var(--chiaro); }
-        .virgola { color: #fff; font-size: 22px; font-weight: 700; padding: 0 2px; }
-        .pop-msg { min-height: 16px; font-size: 12px; color: #f87171; padding: 6px 14px 0; }
-        .pop-msg.ok { color: #4ade80; }
+        .virgola { color: #fff; font-size: 24px; font-weight: 700; padding: 0 2px; }
         .pop-foot { display: flex; gap: 8px; padding: 10px 14px 14px; }
         .pop-foot button { flex: 1; }
-        .avviso { background: #7f1d1d; color: #fff; padding: 8px 10px; border-radius: 10px; font-size: 12px; margin-bottom: 10px; }
-        .filtri-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
-        .colf { background: rgba(255,255,255,.06); border-radius: 12px; padding: 8px 6px; border-top: 4px solid var(--c); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-        .colf .cod { font-size: 20px; font-weight: 800; color: var(--c); }
-        .colf .durata { font-size: 11px; color: rgba(255,255,255,.6); }
-        .colf .lbl { font-size: 10px; color: rgba(255,255,255,.6); }
-        .colf input[type=date] { width: 100%; box-sizing: border-box; height: 30px; font-size: 11px; padding: 0 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,.15); background: rgba(0,0,0,.3); color: #fff; }
-        .colf .scad { font-size: 10px; color: rgba(255,255,255,.6); }
-        .colf .scad b { font-size: 12px; color: #fff; }
-        .colf .stato { font-size: 11px; min-height: 28px; }
-        .stato.ok { color: #4ade80; }
-        .stato.warn { color: #fbbf24; font-weight: 700; }
-        .stato.scaduto { color: #f87171; font-weight: 800; }
-        .colf button { width: 100%; height: 30px; font-size: 11px; background: var(--c); color: #0b1d33; padding: 0 4px; }
-        .barra-top { display: flex; gap: 6px; align-items: center; margin-bottom: 12px; }
-        .barra-top .switch { flex: 1; margin: 0; }
-        .excel { height: 34px; background: rgba(255,255,255,.12); color: #fff; font-weight: 600; white-space: nowrap; }
-        .corpo { display: flex; flex-direction: column; }
-        .fondo { margin-top: 12px; }
-        .fondo .riga { margin-top: 0; }
         @container (min-width: 460px) {
-          .corpo { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+          .corpo { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
           .colsx .stat { grid-template-columns: repeat(2, 1fr); }
-          .colsx .val { font-size: 34px; }
-          .grafico { height: 150px; }
-          .colonna { height: 130px; }
+          .colsx .val { font-size: 42px; }
+          .grafico { height: 160px; }
+          .colonna { height: 136px; }
         }
         @container (min-width: 820px) {
           .corpo { grid-template-columns: minmax(260px, 1fr) minmax(0, 1.5fr); }
-          .grafico { height: 190px; }
-          .colonna { height: 170px; }
+          .grafico { height: 200px; }
+          .colonna { height: 176px; }
         }
       </style>
       <ha-card>
-        <h2 id="titolo"></h2>
-        <div id="contenuto"></div>
-        <div class="versione">v${LETTURE_VERSION}</div>
+        <div class="icona-sfondo" id="sfondo"></div>
+        <div class="contenuto-card">
+          <div class="intest">
+            <h2 id="titolo"></h2>
+            <span class="ver">v${LETTURE_VERSION}</span>
+          </div>
+          <div id="contenuto"></div>
+        </div>
       </ha-card>
       <input type="file" id="cam" accept="image/*" capture="environment" hidden>
       <div class="overlay nascosto" id="ov">
@@ -213,11 +231,11 @@ class LettureCard extends HTMLElement {
       if (e.target.closest('[data-excel]')) { this._esportaExcel(); return; }
       if (e.target.closest('[data-salva]')) { this._salva(); return; }
       const oggi = e.target.closest('[data-oggi]');
-      if (oggi) { this._impostaFiltro(oggi.dataset.oggi, null); }
+      if (oggi) { this._cambiaFiltro(oggi.dataset.oggi); }
     });
     r.getElementById('contenuto').addEventListener('change', (e) => {
       const inp = e.target.closest('[data-data]');
-      if (inp && inp.value) this._impostaFiltro(inp.dataset.data, inp.value);
+      if (inp && inp.value) this._correggiFiltro(inp.dataset.data, inp.value);
     });
 
     r.getElementById('cam').addEventListener('change', (e) => {
@@ -376,6 +394,10 @@ class LettureCard extends HTMLElement {
     card.style.setProperty('--acc', t.acc);
     card.style.setProperty('--chiaro', t.chiaro);
     card.style.background = t.sfondo;
+    const sfondo = r.getElementById('sfondo');
+    if (t.icona === 'goccia') sfondo.innerHTML = SVG_GOCCIA;
+    else if (t.icona === 'fiamma') sfondo.innerHTML = SVG_FIAMMA;
+    else sfondo.innerHTML = '';
     const ov = r.getElementById('ov');
     ov.style.setProperty('--acc', t.acc);
     ov.style.setProperty('--chiaro', t.chiaro);
@@ -383,14 +405,16 @@ class LettureCard extends HTMLElement {
 
   _switch() {
     return this._tabs().map((x) =>
-      `<button type="button" data-tipo-sel="${x}" class="${x === this._tipo ? 'attivo' : ''}">${x === TAB_FILTRO ? 'Filtro' : x}</button>`).join('');
+      `<button type="button" data-tipo-sel="${x}" class="${x === this._tipo ? 'attivo' : ''}">${ETICHETTE_TAB[x] || x}</button>`).join('');
   }
 
   _vistaFiltri() {
     const oggi = new Date();
     oggi.setHours(0, 0, 0, 0);
     const info = FILTRI_INFO.map((f) => {
-      const ultimo = this._filtri ? this._filtri[f.cod] : null;
+      const lista = (this._filtri && this._filtri[f.cod]) || [];
+      const ultimo = lista.length ? lista[lista.length - 1] : null;
+      const precedenti = lista.slice(0, -1).reverse().slice(0, 5);
       let scadenza = null;
       let giorni = null;
       if (ultimo) {
@@ -398,7 +422,7 @@ class LettureCard extends HTMLElement {
         scadenza.setMonth(scadenza.getMonth() + f.mesi);
         giorni = Math.round((scadenza - oggi) / 86400000);
       }
-      return { ...f, ultimo, scadenza, giorni };
+      return { ...f, ultimo, precedenti, scadenza, giorni };
     });
     const daCambiare = info.filter((x) => x.giorni !== null && x.giorni <= GIORNI_AVVISO);
     const avviso = daCambiare.length
@@ -413,32 +437,45 @@ class LettureCard extends HTMLElement {
         else if (f.giorni <= GIORNI_AVVISO) { stato = `Mancano ${f.giorni} giorni`; classe = 'warn'; }
         else { stato = `Ok, mancano ${f.giorni} giorni`; classe = 'ok'; }
       }
+      const storico = f.precedenti.length
+        ? `<div class="storico-cambi"><h4>Cambi precedenti</h4>${f.precedenti.map((d) => `<div>${new Date(`${d}T00:00`).toLocaleDateString('it-IT')}</div>`).join('')}</div>`
+        : '';
       return `<div class="colf" style="--c:${f.colore}">
-        <div class="cod">${f.cod}</div>
-        <div class="durata">${f.mesi} mesi</div>
-        <label class="lbl">Ultimo cambio
-          <input type="date" data-data="${f.cod}" value="${f.ultimo || ''}">
-        </label>
-        <div class="scad">Scadenza<br><b>${f.scadenza ? f.scadenza.toLocaleDateString('it-IT') : '—'}</b></div>
-        <div class="stato ${classe}">${stato}</div>
-        <button type="button" data-oggi="${f.cod}">Cambiata oggi</button>
+        <img class="foto-colonna" src="${f.foto}" alt="${f.cod}">
+        <div class="dentro">
+          <div class="cod">${f.cod}</div>
+          <div class="durata">${f.mesi} mesi</div>
+          <label class="lbl">Ultimo cambio
+            <input type="date" data-data="${f.cod}" value="${f.ultimo || ''}">
+          </label>
+          <div class="scad">Scadenza<br><b>${f.scadenza ? f.scadenza.toLocaleDateString('it-IT') : '—'}</b></div>
+          <div class="stato ${classe}">${stato}</div>
+          <button type="button" data-oggi="${f.cod}">Cambiata oggi</button>
+          ${storico}
+        </div>
       </div>`;
     }).join('');
 
     return `
-      <div class="switch">${this._switch()}</div>
-      <div class="nome">Filtri Waterdrop</div>
+      <div class="barra-top"><div class="switch">${this._switch()}</div></div>
+      <div class="nome">Filtri WaterDrop</div>
       ${avviso}
       <div class="filtri-grid">${colonne}</div>
       <div class="msg ${this._msgFiltri && this._msgFiltri.err ? 'err' : ''}">${this._msgFiltri ? this._msgFiltri.testo : ''}</div>`;
   }
 
-  async _impostaFiltro(cartuccia, data) {
+  async _cambiaFiltro(cartuccia) {
+    await this._chiamaFiltro('cambia_filtro', { cartuccia }, `Cambio di ${cartuccia} registrato`);
+  }
+
+  async _correggiFiltro(cartuccia, data) {
+    await this._chiamaFiltro('correggi_filtro', { cartuccia, data }, `Ultimo cambio di ${cartuccia} aggiornato`);
+  }
+
+  async _chiamaFiltro(servizio, payload, testo) {
     try {
-      const payload = { cartuccia };
-      if (data) payload.data = data;
-      await this._hass.callService('letture_contatori', 'cambia_filtro', payload);
-      this._msgFiltri = { err: false, testo: `Cartuccia ${cartuccia} aggiornata` };
+      await this._hass.callService('letture_contatori', servizio, payload);
+      this._msgFiltri = { err: false, testo };
       this._filtri = null;
       this._caricaFiltri();
     } catch (e) {
@@ -462,8 +499,8 @@ class LettureCard extends HTMLElement {
     const msg = this._messaggio && this._messaggio.tipo === tipo ? this._messaggio : null;
 
     const switch_ = this._switch();
-    const per = PERIODI.map(([k, nome]) =>
-      `<button type="button" data-periodo="${k}" class="${k === periodo ? 'attivo' : ''}">${nome}</button>`).join('');
+    const per = PERIODI.map(([k, nome, colore]) =>
+      `<button type="button" data-periodo="${k}" style="--pc:${colore}" class="${k === periodo ? 'attivo' : ''}">${nome}</button>`).join('');
     const ultime = storico.slice(-5).reverse().map((x) =>
       `<div class="ultima-riga"><span>${this._data(x.data)}</span><b>${this._fmt(x.valore)} m³${x.consumo != null ? ` (+${this._fmt(x.consumo)})` : ''}</b></div>`).join('');
 
@@ -576,11 +613,11 @@ class LettureCard extends HTMLElement {
     const letto = await this._leggiCifre(dataUrl);
     this._messaggio = null;
     this._apriPopup(letto);
-    this._popupMsg = letto != null
+    const p = this.shadowRoot.getElementById('pop-msg');
+    p.textContent = letto != null
       ? 'Numero riconosciuto dalla foto: controllalo e premi Imposta.'
       : 'Numero non riconosciuto: inserisci la lettura a mano.';
-    this.shadowRoot.getElementById('pop-msg').textContent = this._popupMsg;
-    this.shadowRoot.getElementById('pop-msg').className = 'pop-msg' + (letto != null ? ' ok' : '');
+    p.className = 'pop-msg' + (letto != null ? ' ok' : '');
   }
 
   _apriPopup(valoreIniziale) {
@@ -707,5 +744,5 @@ class LettureCard extends HTMLElement {
 
 customElements.define('letture-card', LettureCard);
 window.customCards = window.customCards || [];
-window.customCards.push({ type: 'letture-card', name: 'Letture contatori', description: 'Lettura gas e acqua con fotocamera, statistiche e grafici' });
+window.customCards.push({ type: 'letture-card', name: 'Letture contatori', description: 'Lettura gas e acqua con fotocamera, statistiche e filtri WaterDrop' });
 console.info(`%c LETTURE-CARD %c v${LETTURE_VERSION} `, 'color:#fff;background:#fb923c;font-weight:700', 'color:#fb923c;background:#0f2a4a;font-weight:700');
