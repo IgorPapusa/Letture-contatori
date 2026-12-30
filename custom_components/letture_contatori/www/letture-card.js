@@ -1,6 +1,6 @@
-// Card Letture contatori v1.0.6: legge i sensori sensor.letture_gas e sensor.letture_acqua
+// Card Letture contatori v1.0.7: legge i sensori sensor.letture_gas e sensor.letture_acqua
 // e salva le nuove letture tramite il servizio letture_contatori.salva_lettura.
-const LETTURE_VERSION = '1.0.6';
+const LETTURE_VERSION = '1.0.7';
 // Valore mostrato e salvato: i tuoi input_number. Statistiche: i sensori creati dall'integrazione.
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },

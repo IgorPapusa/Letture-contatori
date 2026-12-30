@@ -1,4 +1,4 @@
-"""Integrazione Letture contatori v1.0.6: salva letture di gas e acqua in JSON ed Excel."""
+"""Integrazione Letture contatori v1.0.7: salva letture di gas e acqua in JSON ed Excel."""
 import logging
 from pathlib import Path
 
@@ -13,7 +13,7 @@ import homeassistant.helpers.config_validation as cv
 from .letture_core import CARTELLA, TIPI, carica, percorsi, salva_lettura
 
 DOMAIN = "letture_contatori"
-VERSION = "1.0.6"
+VERSION = "1.0.7"
 CARD_URL = f"/{DOMAIN}/letture-card.js"
 CARD_PATH = Path(__file__).parent / "www" / "letture-card.js"
 
@@ -24,7 +24,7 @@ CONFIG_SCHEMA = vol.Schema(
         vol.Optional(DOMAIN): vol.Any(
             None,
             {
-                vol.Optional("media_path", default="/media"): cv.string,
+                vol.Optional("data_path", default="/config"): cv.string,
                 vol.Optional("entities"): {
                     vol.Optional("Gas"): cv.entity_id,
                     vol.Optional("Acqua"): cv.entity_id,
@@ -71,7 +71,7 @@ def _avvio(media: str) -> dict:
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Registra servizio, card e stati iniziali."""
     conf = config.get(DOMAIN) or {}
-    media = conf.get("media_path", "/media")
+    media = conf.get("data_path", "/config")
     entities = conf.get("entities") or {}
     hass.data[DOMAIN] = {"media": media, "entities": entities}
 

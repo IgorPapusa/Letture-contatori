@@ -2,11 +2,11 @@
 
 Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e salva tutto in JSON ed Excel.
 
-**Versione 1.0.6**
+**Versione 1.0.7**
 
 ## Cosa fa
 
-- Salva ogni lettura in `letture.json` e rigenera `Letture Contatori.xlsx` nella cartella `Letture Contatori ` dei media.
+- Salva ogni lettura in `/config/letture_contatori/letture.json` e rigenera `letture_contatori.xlsx` nella stessa cartella. Il file Excel si scarica dal File editor.
 - Calcola il consumo rispetto all'ultima lettura, i giorni trascorsi, la media giornaliera e la media su 30 giorni.
 - Non accetta una lettura più bassa dell'ultima.
 - Mostra i valori in una card dedicata.
@@ -18,13 +18,6 @@ Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e
 
    ```yaml
    letture_contatori:
-   ```
-
-   Se la cartella dei media non è `/media`, indicala così:
-
-   ```yaml
-   letture_contatori:
-     media_path: /percorso/media
    ```
 
    Per collegare gli input_number esistenti, aggiungi `entities`:
@@ -52,7 +45,7 @@ Scrivi la nuova lettura nella card e premi **Salva**. In alternativa, puoi usare
 ## File generati
 
 - `letture.json`: storico completo, fonte dei dati.
-- `Letture Contatori.xlsx`: un foglio per contatore, con Data, Ora, Lettura, Consumo, Giorni, Media giornaliera e Media su 30 giorni.
+- `letture_contatori.xlsx`: un foglio per contatore, con Data, Ora, Lettura, Consumo, Giorni, Media giornaliera e Media su 30 giorni.
 
 ## Requisiti
 

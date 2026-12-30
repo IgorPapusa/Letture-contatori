@@ -9,8 +9,8 @@ from pathlib import Path
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-# Nome esatto della cartella nei media, con lo spazio finale
-CARTELLA = "Letture Contatori "
+# Cartella dei dati dentro /config, come la card fatture
+CARTELLA = "letture_contatori"
 TIPI = ("Gas", "Acqua")
 COLONNE = [
     "Data",
@@ -24,10 +24,10 @@ COLONNE = [
 
 
 def percorsi(base):
-    """Restituisce (file JSON, file Excel) dentro la cartella dei media."""
+    """Restituisce (file JSON, file Excel) dentro la cartella dei dati."""
     cartella = Path(base) / CARTELLA
     cartella.mkdir(parents=True, exist_ok=True)
-    return cartella / "letture.json", cartella / "Letture Contatori.xlsx"
+    return cartella / "letture.json", cartella / "letture_contatori.xlsx"
 
 
 def carica(json_file):
