@@ -1,8 +1,0 @@
-{
-  "name": "Letture contatori",
-  "version": "1.0.0",
-  "description": "Card Home Assistant per leggere e salvare le letture di gas e acqua da entità input_number, con consumo e storico.",
-  "documentation": "https://github.com/IgorPapusa/letture-contatori",
-  "issue_tracker": "https://github.com/IgorPapusa/letture-contatori/issues",
-  "main": "letture-card.js"
-}
