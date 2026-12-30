@@ -1,4 +1,4 @@
-"""Integrazione Letture contatori v1.0.2: salva letture di gas e acqua in JSON ed Excel."""
+"""Integrazione Letture contatori v1.0.3: salva letture di gas e acqua in JSON ed Excel."""
 import logging
 from pathlib import Path
 
@@ -13,7 +13,7 @@ import homeassistant.helpers.config_validation as cv
 from .letture_core import TIPI, carica, percorsi, salva_lettura
 
 DOMAIN = "letture_contatori"
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 CARD_URL = f"/{DOMAIN}/letture-card.js"
 CARD_PATH = Path(__file__).parent / "www" / "letture-card.js"
 
@@ -73,7 +73,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     )
     # Carica la card automaticamente in ogni dashboard, senza risorse da aggiungere a mano.
     # Il parametro ?v= cambia a ogni versione, così il browser non usa la copia vecchia.
-    add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}", is_module=True)
+    add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
 
     dati = await hass.async_add_executor_job(_avvio, media)
     for tipo in TIPI:
