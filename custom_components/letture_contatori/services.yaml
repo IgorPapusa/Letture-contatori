@@ -38,3 +38,7 @@ cambia_filtro:
       required: false
       selector:
         date:
+
+importa_letture:
+  name: Importa letture
+  description: Aggiunge letture storiche di gas o acqua. Le date già presenti non vengono modificate.

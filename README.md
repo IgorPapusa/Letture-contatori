@@ -2,7 +2,7 @@
 
 Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e salva tutto in JSON ed Excel.
 
-**Versione 1.3.0**
+**Versione 1.4.0**
 
 ## Cosa fa
 
@@ -39,6 +39,21 @@ Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e
    ```yaml
    type: custom:letture-card
    ```
+
+## Importare letture storiche
+
+Il servizio `letture_contatori.importa_letture` aggiunge letture passate (per esempio quelle del portale del distributore). Le date già presenti non vengono modificate, e lo storico viene ordinato e ricalcolato. Esempio da Strumenti per sviluppatori → Azioni, in modalità YAML:
+
+```yaml
+action: letture_contatori.importa_letture
+data:
+  tipo: Gas
+  letture:
+    - data: "2025-11-30"
+      valore: 5458
+    - data: "2025-12-30"
+      valore: 5561
+```
 
 ## Uso
 

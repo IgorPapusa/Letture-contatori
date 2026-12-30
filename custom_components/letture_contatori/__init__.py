@@ -1,4 +1,4 @@
-"""Integrazione Letture contatori v1.3.0: salva letture di gas e acqua in JSON ed Excel."""
+"""Integrazione Letture contatori v1.4.0: salva letture di gas e acqua in JSON ed Excel."""
 import base64
 import json
 import logging
@@ -16,10 +16,10 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event
 import homeassistant.helpers.config_validation as cv
 
-from .letture_core import CARTELLA, TIPI, carica, percorsi, salva_lettura
+from .letture_core import CARTELLA, TIPI, carica, importa, percorsi, salva_lettura
 
 DOMAIN = "letture_contatori"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 CARD_URL = f"/{DOMAIN}/letture-card.js"
 CARD_PATH = Path(__file__).parent / "www" / "letture-card.js"
 
@@ -47,6 +47,20 @@ SERVICE_SCHEMA = vol.Schema(
     {
         vol.Required("tipo"): vol.In(TIPI),
         vol.Required("valore"): vol.Coerce(float),
+    }
+)
+
+IMPORT_SCHEMA = vol.Schema(
+    {
+        vol.Required("tipo"): vol.In(TIPI),
+        vol.Required("letture"): [
+            vol.Schema(
+                {
+                    vol.Required("data"): cv.string,
+                    vol.Required("valore"): vol.Coerce(float),
+                }
+            )
+        ],
     }
 )
 
@@ -239,6 +253,18 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         _LOGGER.info("Cartuccia %s cambiata il %s", cartuccia, data_iso)
 
     hass.services.async_register(DOMAIN, "cambia_filtro", _cambia_filtro, schema=FILTRO_SCHEMA)
+
+    async def _importa_letture(call: ServiceCall) -> None:
+        tipo = call.data["tipo"]
+        letture = [(x["data"], x["valore"]) for x in call.data["letture"]]
+        try:
+            aggiunte, ultimo = await hass.async_add_executor_job(importa, base, tipo, letture)
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        _imposta_stato(hass, tipo, ultimo)
+        _LOGGER.info("Importate %s letture di %s in %s", aggiunte, tipo, Path(base) / CARTELLA)
+
+    hass.services.async_register(DOMAIN, "importa_letture", _importa_letture, schema=IMPORT_SCHEMA)
 
     # Ogni modifica a mano dell'input_number salva la lettura, anche senza passare dalla card.
     entita_tipo = {ent: tipo for tipo, ent in entities.items()}
