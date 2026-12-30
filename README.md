@@ -2,7 +2,7 @@
 
 Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e salva tutto in JSON ed Excel.
 
-**Versione 1.0.5**
+**Versione 1.0.6**
 
 ## Cosa fa
 

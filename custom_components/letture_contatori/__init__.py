@@ -1,4 +1,4 @@
-"""Integrazione Letture contatori v1.0.5: salva letture di gas e acqua in JSON ed Excel."""
+"""Integrazione Letture contatori v1.0.6: salva letture di gas e acqua in JSON ed Excel."""
 import logging
 from pathlib import Path
 
@@ -10,10 +10,10 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 import homeassistant.helpers.config_validation as cv
 
-from .letture_core import TIPI, carica, percorsi, salva_lettura
+from .letture_core import CARTELLA, TIPI, carica, percorsi, salva_lettura
 
 DOMAIN = "letture_contatori"
-VERSION = "1.0.5"
+VERSION = "1.0.6"
 CARD_URL = f"/{DOMAIN}/letture-card.js"
 CARD_PATH = Path(__file__).parent / "www" / "letture-card.js"
 
@@ -111,7 +111,10 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 {"entity_id": entity, "value": valore},
                 blocking=True,
             )
-        _LOGGER.info("Lettura %s salvata: %s", tipo, valore)
+        _LOGGER.info(
+            "Lettura %s salvata: %s. File aggiornati in %s",
+            tipo, valore, Path(media) / CARTELLA,
+        )
 
     hass.services.async_register(DOMAIN, "salva_lettura", _salva, schema=SERVICE_SCHEMA)
     _LOGGER.info("Letture contatori v%s avviata", VERSION)

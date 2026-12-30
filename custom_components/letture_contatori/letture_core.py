@@ -36,8 +36,27 @@ def carica(json_file):
     return {tipo: [] for tipo in TIPI}
 
 
+def ricalcola(storico):
+    """Ricalcola consumo, giorni e medie di ogni lettura rispetto alla precedente."""
+    for i, r in enumerate(storico):
+        for k in ("consumo", "giorni", "media_giornaliera", "media_30"):
+            r.pop(k, None)
+        if i == 0:
+            continue
+        prec = storico[i - 1]
+        giorni = (datetime.fromisoformat(r["data"]) - datetime.fromisoformat(prec["data"])).total_seconds() / 86400
+        consumo = round(r["valore"] - prec["valore"], 3)
+        r["consumo"] = consumo
+        r["giorni"] = round(giorni, 2)
+        # la media giornaliera ha senso solo su almeno un giorno intero
+        if giorni >= 1:
+            media_giorno = consumo / giorni
+            r["media_giornaliera"] = round(media_giorno, 3)
+            r["media_30"] = round(media_giorno * 30, 3)
+
+
 def salva_lettura(base, tipo, valore, quando=None):
-    """Aggiunge una lettura, calcola consumo, giorni e medie, poi aggiorna JSON ed Excel."""
+    """Aggiunge una lettura, ricalcola le medie, poi aggiorna JSON ed Excel."""
     if tipo not in TIPI:
         raise ValueError("Tipo non valido: usa Gas o Acqua")
     quando = quando or datetime.now()
@@ -48,22 +67,11 @@ def salva_lettura(base, tipo, valore, quando=None):
     if storico and valore < storico[-1]["valore"]:
         raise ValueError(f"La lettura non può essere più bassa di {storico[-1]['valore']}")
 
-    record = {"data": quando.isoformat(timespec="minutes"), "valore": valore}
-    if storico:
-        precedente = storico[-1]
-        giorni = (quando - datetime.fromisoformat(precedente["data"])).total_seconds() / 86400
-        consumo = round(valore - precedente["valore"], 3)
-        record["consumo"] = consumo
-        record["giorni"] = round(giorni, 2)
-        if giorni > 0:
-            media_giorno = consumo / giorni
-            record["media_giornaliera"] = round(media_giorno, 3)
-            record["media_30"] = round(media_giorno * 30, 3)
-
-    storico.append(record)
+    storico.append({"data": quando.isoformat(timespec="minutes"), "valore": valore})
+    ricalcola(storico)
     json_file.write_text(json.dumps(dati, ensure_ascii=False, indent=2), encoding="utf-8")
     scrivi_excel(xlsx_file, dati)
-    return record
+    return storico[-1]
 
 
 def scrivi_excel(xlsx_file, dati):

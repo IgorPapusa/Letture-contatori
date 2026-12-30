@@ -1,6 +1,6 @@
-// Card Letture contatori v1.0.5: legge i sensori sensor.letture_gas e sensor.letture_acqua
+// Card Letture contatori v1.0.6: legge i sensori sensor.letture_gas e sensor.letture_acqua
 // e salva le nuove letture tramite il servizio letture_contatori.salva_lettura.
-const LETTURE_VERSION = '1.0.5';
+const LETTURE_VERSION = '1.0.6';
 // Valore mostrato e salvato: i tuoi input_number. Statistiche: i sensori creati dall'integrazione.
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
@@ -90,11 +90,11 @@ class LettureCard extends HTMLElement {
       const a = sens ? sens.attributes : {};
       const haValore = isFinite(Number(s.state));
       const valore = haValore ? `${this._fmt(s.state)}<small>m³</small>` : '<small>nessuna lettura</small>';
-      const dettagli = a.consumo != null
-        ? `<div class="sub">Ultimo consumo: <b>${this._fmt(a.consumo)} m³</b> in ${this._fmt(a.giorni)} giorni</div>
-           <div class="sub">Media giornaliera: <b>${this._fmt(a.media_giornaliera)} m³/giorno</b></div>
-           <div class="sub">Media su 30 giorni: <b>${this._fmt(a.media_30)} m³</b></div>`
-        : '';
+      const righe = [];
+      if (a.consumo != null) righe.push(`Ultimo consumo: <b>${this._fmt(a.consumo)} m³</b> in ${this._fmt(a.giorni)} giorni`);
+      if (a.media_giornaliera != null) righe.push(`Media giornaliera: <b>${this._fmt(a.media_giornaliera)} m³/giorno</b>`);
+      if (a.media_30 != null) righe.push(`Media su 30 giorni: <b>${this._fmt(a.media_30)} m³</b>`);
+      const dettagli = righe.map((x) => `<div class="sub">${x}</div>`).join('');
       const msg = this._messaggio && this._messaggio.i === i ? this._messaggio : null;
       return `<div class="blocco">
         <div class="nome">${c.tipo}</div>
