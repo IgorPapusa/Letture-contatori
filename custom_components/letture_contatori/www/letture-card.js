@@ -1,5 +1,5 @@
-// Card Letture contatori v1.6.2: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
-const LETTURE_VERSION = '1.6.2';
+// Card Letture contatori v1.6.3: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
+const LETTURE_VERSION = '1.6.3';
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
   { tipo: 'Gas', entity: 'input_number.lettura_contatore_gas' },
@@ -145,8 +145,8 @@ class LettureCard extends HTMLElement {
         .ultime h3 { margin: 0 0 6px; font-size: 15px; color: var(--chiaro); }
         .ultima-riga { display: flex; justify-content: space-between; font-size: 14px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.1); }
         .fondo { margin-top: auto; padding-top: 14px; }
-        .riga { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-        .campo { flex: 0 0 220px; max-width: 100%; min-width: 0; height: 42px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.2); background: rgba(0,0,0,.3); color: #fff; font-size: 15px; display: flex; align-items: center; cursor: pointer; }
+        .riga { display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; }
+        .campo { flex: 1 1 0; max-width: 260px; min-width: 0; height: 42px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.2); background: rgba(0,0,0,.3); color: #fff; font-size: 15px; display: flex; align-items: center; cursor: pointer; }
         .campo.vuoto { color: rgba(255,255,255,.5); }
         button { flex: 0 0 auto; white-space: nowrap; height: 42px; padding: 0 16px; border-radius: 12px; border: none; background: var(--acc); color: #0b1d33; font-weight: 800; font-size: 15px; cursor: pointer; }
         button:disabled { opacity: .45; cursor: default; }
@@ -157,14 +157,19 @@ class LettureCard extends HTMLElement {
         .corpo { display: flex; flex-direction: column; gap: 14px; }
         .avviso { background: #7f1d1d; color: #fff; padding: 10px 12px; border-radius: 10px; font-size: 14px; margin-bottom: 12px; }
         .filtri-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-        .carosello { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 10px 7% 6px; scrollbar-width: none; perspective: 1000px; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+        .carosello { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 10px 7% 6px; scrollbar-width: none; perspective: 1000px; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
         .carosello::-webkit-scrollbar { display: none; }
-        .carosello .colf { flex: 0 0 86%; scroll-snap-align: center; opacity: .4; transform: rotateY(var(--rot, 0deg)) scale(.88); transition: transform .5s ease, opacity .5s ease; }
+        .carosello .colf { flex: 0 0 86%; min-height: 0; height: auto; scroll-snap-align: center; opacity: .4; transform: rotateY(var(--rot, 0deg)) scale(.88); transition: transform .5s ease, opacity .5s ease; }
         .carosello .colf.attiva { opacity: 1; transform: rotateY(0deg) scale(1); }
         .punti { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
+        @container (min-width: 600px) {
+          .carosello { overflow: visible; scroll-snap-type: none; padding: 10px 0 6px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+          .carosello .colf { flex: none; width: auto; opacity: .5; transform: none; }
+          .carosello .colf.attiva { opacity: 1; transform: scale(1.03); }
+        }
         .punto { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.3); cursor: pointer; transition: background .3s, transform .3s; }
         .punto.attivo { background: var(--acc); transform: scale(1.3); }
-        .colf { position: relative; overflow: hidden; min-height: 340px; background: rgba(0,0,0,.25); border-radius: 14px; border-top: 5px solid var(--c); }
+        .colf { position: relative; overflow: hidden; min-height: 300px; background: rgba(0,0,0,.25); border-radius: 14px; border-top: 5px solid var(--c); }
         .colf .foto-colonna { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: .4; pointer-events: none; z-index: 0; }
         .colf .dentro { position: relative; z-index: 1; padding: 10px 8px; display: flex; flex-direction: column; gap: 6px; height: 100%; box-sizing: border-box; }
         .colf .cod { font-size: 26px; font-weight: 800; color: var(--c); }
@@ -857,6 +862,15 @@ class LettureCard extends HTMLElement {
     if (this._tipo !== TAB_FILTRO || this._animando) return;
     const els = this._carouselEls();
     if (!els || els.cols.length < 2) return;
+    const senzaScorrimento = els.car.scrollWidth <= els.car.clientWidth + 2;
+    if (senzaScorrimento) {
+      // tutte e tre visibili: l'evidenziazione passa di colonna in colonna
+      if (Date.now() - (this._ultimoCiclo || 0) < 3000) return;
+      this._ultimoCiclo = Date.now();
+      this._idx = (this._idx + 1) % els.cols.length;
+      this._aggiornaCarosello();
+      return;
+    }
     if (Date.now() - this._ultimaInterazione < 5000) return;
     this._scorriA((this._idx + 1) % els.cols.length);
   }
