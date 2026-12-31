@@ -1,5 +1,5 @@
-// Card Letture contatori v1.6.3: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
-const LETTURE_VERSION = '1.6.3';
+// Card Letture contatori v1.6.4: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
+const LETTURE_VERSION = '1.6.4';
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
   { tipo: 'Gas', entity: 'input_number.lettura_contatore_gas' },
@@ -109,7 +109,7 @@ class LettureCard extends HTMLElement {
         .contenuto-card { flex: 1; display: flex; flex-direction: column; }
         #contenuto { flex: 1; display: flex; flex-direction: column; }
         .contenuto-card { position: relative; z-index: 1; }
-        .icona-sfondo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(58%, 340px); aspect-ratio: 1; opacity: .13; pointer-events: none; z-index: 0; }
+        .icona-sfondo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(58%, 340px); aspect-ratio: 1; opacity: .13; top: 68%; pointer-events: none; z-index: 0; }
         .icona-sfondo svg { width: 100%; height: 100%; fill: var(--acc); }
         .intest { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
         h2 { margin: 0; font-size: 18px; letter-spacing: .5px; color: var(--acc); text-transform: uppercase; }
@@ -144,7 +144,9 @@ class LettureCard extends HTMLElement {
         .ultime { margin-top: 12px; }
         .ultime h3 { margin: 0 0 6px; font-size: 15px; color: var(--chiaro); }
         .ultima-riga { display: flex; justify-content: space-between; font-size: 14px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.1); }
-        .fondo { margin-top: auto; padding-top: 14px; }
+        .fondo { margin-top: 14px; }
+        .riga { justify-content: flex-start; }
+        @container (min-width: 460px) { .colsx .fondo { width: 100%; } }
         .riga { display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; }
         .campo { flex: 1 1 0; max-width: 260px; min-width: 0; height: 42px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.2); background: rgba(0,0,0,.3); color: #fff; font-size: 15px; display: flex; align-items: center; cursor: pointer; }
         .campo.vuoto { color: rgba(255,255,255,.5); }
@@ -161,11 +163,15 @@ class LettureCard extends HTMLElement {
         .carosello::-webkit-scrollbar { display: none; }
         .carosello .colf { flex: 0 0 86%; min-height: 0; height: auto; scroll-snap-align: center; opacity: .4; transform: rotateY(var(--rot, 0deg)) scale(.88); transition: transform .5s ease, opacity .5s ease; }
         .carosello .colf.attiva { opacity: 1; transform: rotateY(0deg) scale(1); }
+        .colf { cursor: pointer; }
+        .carosello .colf:hover { opacity: 1; transform: rotateY(0deg) scale(1.05); }
+        .colf:hover .foto-colonna { opacity: .75; }
         .punti { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
         @container (min-width: 600px) {
           .carosello { overflow: visible; scroll-snap-type: none; padding: 10px 0 6px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
           .carosello .colf { flex: none; width: auto; opacity: .5; transform: none; }
           .carosello .colf.attiva { opacity: 1; transform: scale(1.03); }
+          .carosello .colf:hover { opacity: 1; transform: scale(1.06); }
         }
         .punto { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.3); cursor: pointer; transition: background .3s, transform .3s; }
         .punto.attivo { background: var(--acc); transform: scale(1.3); }
@@ -574,6 +580,14 @@ class LettureCard extends HTMLElement {
       <div class="totali">
         <span>Totale ultimi 12 mesi: <b>${this._fmt(st.totale12)} m³</b></span>
         <span>Media: <b>${this._fmt(st.mediaMese)} m³</b> al mese</span>
+      </div>
+      <div class="fondo">
+        <div class="riga">
+          <div class="campo ${pendente == null ? 'vuoto' : ''}" data-apri="1">${pendente == null ? 'Nuova lettura' : this._fmt(pendente) + ' m³'}</div>
+          <button type="button" data-salva="1" ${pendente == null ? 'disabled' : ''}>Salva</button>
+          <button type="button" data-foto="1" class="${fotoAllegata ? 'foto-ok' : 'secondario'}">📷 Foto${fotoAllegata ? ' ✓' : ''}</button>
+        </div>
+        <div class="msg ${msg && msg.err ? 'err' : ''}">${msg ? msg.testo : ''}</div>
       </div>`;
 
     const destra = `
@@ -590,14 +604,7 @@ class LettureCard extends HTMLElement {
         <div class="colsx">${sinistra}</div>
         <div class="coldx">${destra}</div>
       </div>
-      <div class="fondo">
-        <div class="riga">
-          <div class="campo ${pendente == null ? 'vuoto' : ''}" data-apri="1">${pendente == null ? 'Nuova lettura' : this._fmt(pendente) + ' m³'}</div>
-          <button type="button" data-salva="1" ${pendente == null ? 'disabled' : ''}>Salva</button>
-          <button type="button" data-foto="1" class="${fotoAllegata ? 'foto-ok' : 'secondario'}">📷 Foto${fotoAllegata ? ' ✓' : ''}</button>
-        </div>
-        <div class="msg ${msg && msg.err ? 'err' : ''}">${msg ? msg.testo : ''}</div>
-      </div>`;
+`;
   }
 
   _apriCamera() {
