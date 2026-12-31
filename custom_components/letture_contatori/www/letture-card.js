@@ -1,5 +1,5 @@
-// Card Letture contatori v1.6.0: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
-const LETTURE_VERSION = '1.6.0';
+// Card Letture contatori v1.6.1: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
+const LETTURE_VERSION = '1.6.1';
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
   { tipo: 'Gas', entity: 'input_number.lettura_contatore_gas' },
@@ -51,9 +51,17 @@ class LettureCard extends HTMLElement {
     this._filtri = null;
     this._caricamentoFiltri = false;
     this._msgFiltri = null;
+    this._idx = 0;
+    this._animando = false;
+    this._tokenAnim = 0;
+    this._ultimaInterazione = 0;
   }
 
   getCardSize() { return 12; }
+
+  disconnectedCallback() {
+    if (this._timer) clearInterval(this._timer);
+  }
 
   getGridOptions() {
     return { columns: 12, min_columns: 6, max_columns: 12, rows: 'auto', min_rows: 8 };
@@ -141,6 +149,13 @@ class LettureCard extends HTMLElement {
         .corpo { display: flex; flex-direction: column; gap: 14px; }
         .avviso { background: #7f1d1d; color: #fff; padding: 10px 12px; border-radius: 10px; font-size: 14px; margin-bottom: 12px; }
         .filtri-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .carosello { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 10px 13% 6px; scrollbar-width: none; perspective: 1000px; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+        .carosello::-webkit-scrollbar { display: none; }
+        .carosello .colf { flex: 0 0 74%; scroll-snap-align: center; opacity: .4; transform: rotateY(var(--rot, 0deg)) scale(.88); transition: transform .5s ease, opacity .5s ease; }
+        .carosello .colf.attiva { opacity: 1; transform: rotateY(0deg) scale(1); }
+        .punti { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
+        .punto { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.3); cursor: pointer; transition: background .3s, transform .3s; }
+        .punto.attivo { background: var(--acc); transform: scale(1.3); }
         .colf { position: relative; overflow: hidden; min-height: 340px; background: rgba(0,0,0,.25); border-radius: 14px; border-top: 5px solid var(--c); }
         .colf .foto-colonna { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: .3; pointer-events: none; z-index: 0; }
         .colf .dentro { position: relative; z-index: 1; padding: 10px 8px; display: flex; flex-direction: column; gap: 6px; height: 100%; box-sizing: border-box; }
@@ -221,6 +236,25 @@ class LettureCard extends HTMLElement {
       </div>`;
 
     const r = this.shadowRoot;
+    const contenuto = r.getElementById('contenuto');
+    const interazione = () => {
+      this._ultimaInterazione = Date.now();
+      if (this._animando) this._fermaScorrimento();
+    };
+    contenuto.addEventListener('pointerdown', interazione);
+    contenuto.addEventListener('touchstart', interazione, { passive: true });
+    contenuto.addEventListener('wheel', interazione, { passive: true });
+    contenuto.addEventListener('scroll', (e) => {
+      if (!e.target.classList || !e.target.classList.contains('carosello') || this._animando) return;
+      this._ultimaInterazione = Date.now();
+      const els = this._carouselEls();
+      if (!els) return;
+      const idx = Math.round(els.car.scrollLeft / this._passo(els));
+      const bloccato = Math.max(0, Math.min(idx, els.cols.length - 1));
+      if (bloccato !== this._idx) { this._idx = bloccato; this._aggiornaCarosello(); }
+    }, true);
+    this._timer = setInterval(() => this._autoTick(), 500);
+
     r.getElementById('contenuto').addEventListener('click', (e) => {
       const sel = e.target.closest('[data-tipo-sel]');
       if (sel) { this._tipo = sel.dataset.tipoSel; this._firma = null; this._messaggio = null; this._render(); return; }
@@ -230,6 +264,8 @@ class LettureCard extends HTMLElement {
       if (e.target.closest('[data-foto]')) { this._apriCamera(); return; }
       if (e.target.closest('[data-excel]')) { this._esportaExcel(); return; }
       if (e.target.closest('[data-salva]')) { this._salva(); return; }
+      const punto = e.target.closest('[data-punto]');
+      if (punto) { this._ultimaInterazione = Date.now(); this._scorriA(Number(punto.dataset.punto)); return; }
       const oggi = e.target.closest('[data-oggi]');
       if (oggi) { this._cambiaFiltro(oggi.dataset.oggi); }
     });
@@ -380,7 +416,9 @@ class LettureCard extends HTMLElement {
     if (firma === this._firma) return;
     this._firma = firma;
     this._applicaTema();
+    if (this._animando) this._fermaScorrimento();
     r.getElementById('contenuto').innerHTML = this._vista();
+    if (this._tipo === TAB_FILTRO) this._posizionaCarosello();
   }
 
   _tabs() {
@@ -460,7 +498,8 @@ class LettureCard extends HTMLElement {
       <div class="barra-top"><div class="switch">${this._switch()}</div></div>
       <div class="nome">Filtri WaterDrop</div>
       ${avviso}
-      <div class="filtri-grid">${colonne}</div>
+      <div class="carosello">${colonne}</div>
+      <div class="punti">${FILTRI_INFO.map((_, i) => `<span class="punto" data-punto="${i}"></span>`).join('')}</div>
       <div class="msg ${this._msgFiltri && this._msgFiltri.err ? 'err' : ''}">${this._msgFiltri ? this._msgFiltri.testo : ''}</div>`;
   }
 
@@ -737,6 +776,80 @@ class LettureCard extends HTMLElement {
     }
     this._firma = null;
     this._render();
+  }
+
+  _carouselEls() {
+    const r = this.shadowRoot;
+    const car = r.querySelector('.carosello');
+    if (!car) return null;
+    return { car, cols: [...car.querySelectorAll('.colf')], punti: [...r.querySelectorAll('.punto')] };
+  }
+
+  _passo(els) {
+    return els.cols.length > 1 ? els.cols[1].offsetLeft - els.cols[0].offsetLeft : els.cols[0].offsetWidth;
+  }
+
+  _aggiornaCarosello() {
+    const els = this._carouselEls();
+    if (!els) return;
+    els.cols.forEach((c, i) => {
+      c.classList.toggle('attiva', i === this._idx);
+      c.style.setProperty('--rot', i < this._idx ? '16deg' : (i > this._idx ? '-16deg' : '0deg'));
+    });
+    els.punti.forEach((p, i) => p.classList.toggle('attivo', i === this._idx));
+  }
+
+  _posizionaCarosello() {
+    const els = this._carouselEls();
+    if (!els) return;
+    this._idx = Math.min(this._idx || 0, els.cols.length - 1);
+    els.car.style.scrollSnapType = 'none';
+    els.car.scrollLeft = this._idx * this._passo(els);
+    els.car.style.scrollSnapType = '';
+    this._aggiornaCarosello();
+  }
+
+  _fermaScorrimento() {
+    this._tokenAnim += 1;
+    this._animando = false;
+    const els = this._carouselEls();
+    if (els) els.car.style.scrollSnapType = '';
+  }
+
+  _scorriA(idx) {
+    const els = this._carouselEls();
+    if (!els) return;
+    const target = idx * this._passo(els);
+    const start = els.car.scrollLeft;
+    const token = this._tokenAnim + 1;
+    this._tokenAnim = token;
+    this._animando = true;
+    els.car.style.scrollSnapType = 'none';
+    const durata = 1600;
+    const t0 = performance.now();
+    const passo = (now) => {
+      if (this._tokenAnim !== token) return;
+      const p = Math.min(1, (now - t0) / durata);
+      const e = 0.5 - 0.5 * Math.cos(Math.PI * p);
+      els.car.scrollLeft = start + (target - start) * e;
+      if (p < 1) {
+        requestAnimationFrame(passo);
+      } else {
+        this._animando = false;
+        this._idx = idx;
+        els.car.style.scrollSnapType = '';
+        this._aggiornaCarosello();
+      }
+    };
+    requestAnimationFrame(passo);
+  }
+
+  _autoTick() {
+    if (this._tipo !== TAB_FILTRO || this._animando) return;
+    const els = this._carouselEls();
+    if (!els || els.cols.length < 2) return;
+    if (Date.now() - this._ultimaInterazione < 5000) return;
+    this._scorriA((this._idx + 1) % els.cols.length);
   }
 
   static getStubConfig() { return {}; }
