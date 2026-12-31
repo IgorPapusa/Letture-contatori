@@ -1,5 +1,5 @@
-// Card Letture contatori v1.6.4: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
-const LETTURE_VERSION = '1.6.4';
+// Card Letture contatori v1.6.5: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
+const LETTURE_VERSION = '1.6.5';
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
   { tipo: 'Gas', entity: 'input_number.lettura_contatore_gas' },
@@ -166,6 +166,20 @@ class LettureCard extends HTMLElement {
         .colf { cursor: pointer; }
         .carosello .colf:hover { opacity: 1; transform: rotateY(0deg) scale(1.05); }
         .colf:hover .foto-colonna { opacity: .75; }
+        .colf { display: flex; flex-direction: column; gap: 4px; }
+        .colf .foto-colonna { display: block; flex: 1 1 auto; width: 100%; min-height: 170px; max-height: 300px; object-fit: contain; opacity: .45; pointer-events: none; transition: opacity .35s ease; }
+        .colf:hover .foto-colonna { opacity: .8; }
+        .colf .dentro { position: relative; z-index: 1; padding: 10px 10px 0; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; }
+        .colf .btn-oggi { position: relative; z-index: 1; width: calc(100% - 20px); margin: 6px 10px 12px; height: 36px; font-size: 14px; background: var(--c); color: #0b1d33; }
+        .intest-dx { display: flex; align-items: center; gap: 10px; }
+        .switch-mini { margin: 10px 0 8px; }
+        .switch-mini button { height: 32px; font-size: 13px; }
+        @container (min-width: 600px) {
+          .colf { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr auto; column-gap: 6px; }
+          .colf .dentro { grid-column: 1; grid-row: 1; }
+          .colf .foto-colonna { grid-column: 2; grid-row: 1 / span 2; height: 100%; max-height: none; min-height: 260px; }
+          .colf .btn-oggi { grid-column: 1; grid-row: 2; justify-self: start; width: auto; margin: 0 10px 12px; padding: 0 18px; }
+        }
         .punti { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
         @container (min-width: 600px) {
           .carosello { overflow: visible; scroll-snap-type: none; padding: 10px 0 6px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
@@ -176,8 +190,6 @@ class LettureCard extends HTMLElement {
         .punto { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.3); cursor: pointer; transition: background .3s, transform .3s; }
         .punto.attivo { background: var(--acc); transform: scale(1.3); }
         .colf { position: relative; overflow: hidden; min-height: 300px; background: rgba(0,0,0,.25); border-radius: 14px; border-top: 5px solid var(--c); }
-        .colf .foto-colonna { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: .4; pointer-events: none; z-index: 0; }
-        .colf .dentro { position: relative; z-index: 1; padding: 10px 8px; display: flex; flex-direction: column; gap: 6px; height: 100%; box-sizing: border-box; }
         .colf .cod { font-size: 26px; font-weight: 800; color: var(--c); }
         .colf .durata { font-size: 14px; color: rgba(255,255,255,.75); }
         .colf .lbl { font-size: 13px; color: rgba(255,255,255,.75); }
@@ -189,7 +201,6 @@ class LettureCard extends HTMLElement {
         .stato.ok { color: #4ade80; }
         .stato.warn { color: #fbbf24; font-weight: 700; }
         .stato.scaduto { color: #f87171; font-weight: 800; }
-        .colf button { width: 100%; height: 36px; font-size: 14px; background: var(--c); color: #0b1d33; }
         .storico-cambi { margin-top: 4px; font-size: 13px; color: rgba(255,255,255,.8); }
         .storico-cambi h4 { margin: 0 0 4px; font-size: 13px; color: var(--c); }
         .storico-cambi div { padding: 3px 0; border-top: 1px solid rgba(255,255,255,.12); }
@@ -231,7 +242,7 @@ class LettureCard extends HTMLElement {
         <div class="contenuto-card">
           <div class="intest">
             <h2 id="titolo"></h2>
-            <span class="ver">v${LETTURE_VERSION}</span>
+            <div class="intest-dx"><span id="azioni"></span><span class="ver">v${LETTURE_VERSION}</span></div>
           </div>
           <div id="contenuto"></div>
         </div>
@@ -294,6 +305,7 @@ class LettureCard extends HTMLElement {
       if (inp && inp.value) this._correggiFiltro(inp.dataset.data, inp.value);
     });
 
+    r.querySelector('.intest').addEventListener('click', (e) => { if (e.target.closest('[data-excel]')) this._esportaExcel(); });
     r.getElementById('cam').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       e.target.value = '';
@@ -438,6 +450,7 @@ class LettureCard extends HTMLElement {
     this._applicaTema();
     if (this._animando) this._fermaScorrimento();
     r.getElementById('contenuto').innerHTML = this._vista();
+    r.getElementById('azioni').innerHTML = this._tipo === TAB_FILTRO ? '' : '<button type="button" class="excel" data-excel="1">📊 Excel</button>';
     if (this._tipo === TAB_FILTRO) this._posizionaCarosello();
   }
 
@@ -499,7 +512,6 @@ class LettureCard extends HTMLElement {
         ? `<div class="storico-cambi"><h4>Cambi precedenti</h4>${f.precedenti.map((d) => `<div>${new Date(`${d}T00:00`).toLocaleDateString('it-IT')}</div>`).join('')}</div>`
         : '';
       return `<div class="colf" style="--c:${f.colore}">
-        <img class="foto-colonna" src="${f.foto}" alt="${f.cod}">
         <div class="dentro">
           <div class="cod">${f.cod}</div>
           <div class="durata">${f.mesi} mesi</div>
@@ -508,9 +520,10 @@ class LettureCard extends HTMLElement {
           </label>
           <div class="scad">Scadenza<br><b>${f.scadenza ? f.scadenza.toLocaleDateString('it-IT') : '—'}</b></div>
           <div class="stato ${classe}">${stato}</div>
-          <button type="button" data-oggi="${f.cod}">Cambiata oggi</button>
           ${storico}
         </div>
+        <img class="foto-colonna" src="${f.foto}" alt="${f.cod}">
+        <button type="button" class="btn-oggi" data-oggi="${f.cod}">Cambiata oggi</button>
       </div>`;
     }).join('');
 
@@ -569,6 +582,7 @@ class LettureCard extends HTMLElement {
 
     const sinistra = `
       <div class="nome">Contatore ${tipo}</div>
+      <div class="switch switch-mini">${switch_}</div>
       <div class="val">${attuale !== null ? `${this._fmt(attuale)}<small>m³</small>` : '<small>nessuna lettura</small>'}</div>
       ${ultimo ? `<div class="sub">Ultima lettura: <span class="dc0">${this._data(ultimo.data)}</span></div>` : ''}
       <div class="stat">
@@ -596,10 +610,6 @@ class LettureCard extends HTMLElement {
       ${ultime ? `<div class="ultime"><h3>Ultime letture</h3>${ultime}</div>` : ''}`;
 
     return `
-      <div class="barra-top">
-        <div class="switch">${switch_}</div>
-        <button type="button" class="excel" data-excel="1">📊 Excel</button>
-      </div>
       <div class="corpo">
         <div class="colsx">${sinistra}</div>
         <div class="coldx">${destra}</div>
