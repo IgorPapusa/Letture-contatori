@@ -1,5 +1,5 @@
-// Card Letture contatori v1.6.1: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
-const LETTURE_VERSION = '1.6.1';
+// Card Letture contatori v1.6.2: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
+const LETTURE_VERSION = '1.6.2';
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
   { tipo: 'Gas', entity: 'input_number.lettura_contatore_gas' },
@@ -104,7 +104,10 @@ class LettureCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; }
-        ha-card { --acc: #3b9ae1; --chiaro: #7cc4ff; position: relative; overflow: hidden; background: #0b2a47; color: #fff; padding: 16px; border-radius: 16px; box-sizing: border-box; transition: background .3s; container-type: inline-size; }
+        ha-card { --acc: #3b9ae1; --chiaro: #7cc4ff; position: relative; overflow: hidden; background: #0b2a47; color: #fff; padding: 16px; border-radius: 16px; box-sizing: border-box; transition: background .3s; container-type: inline-size; display: flex; flex-direction: column; min-height: calc(100dvh - 90px); }
+        @media (max-width: 700px) { ha-card { min-height: calc(100dvh - 130px); padding: 12px; border-radius: 0; } }
+        .contenuto-card { flex: 1; display: flex; flex-direction: column; }
+        #contenuto { flex: 1; display: flex; flex-direction: column; }
         .contenuto-card { position: relative; z-index: 1; }
         .icona-sfondo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(58%, 340px); aspect-ratio: 1; opacity: .13; pointer-events: none; z-index: 0; }
         .icona-sfondo svg { width: 100%; height: 100%; fill: var(--acc); }
@@ -117,11 +120,16 @@ class LettureCard extends HTMLElement {
         .switch button.attivo { background: var(--acc); color: #0b1d33; font-weight: 800; }
         .excel { height: 40px; font-size: 14px; background: rgba(255,255,255,.12); color: #fff; font-weight: 700; white-space: nowrap; }
         .nome { font-weight: 700; font-size: 18px; color: var(--chiaro); }
-        .val { font-size: 38px; font-weight: 800; margin: 6px 0 4px; }
-        .val small { font-size: 18px; color: rgba(255,255,255,.6); margin-left: 4px; }
+        .val { font-size: 38px; font-weight: 800; margin: 6px 0 4px; color: var(--acc); }
+        .val small { font-size: 18px; color: #facc15; margin-left: 4px; }
         .sub { font-size: 14px; color: rgba(255,255,255,.7); margin-top: 4px; }
         .stat { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
-        .box { background: rgba(255,255,255,.07); border-radius: 12px; padding: 10px 4px; text-align: center; }
+        .box { background: rgba(255,255,255,.07); border-radius: 12px; padding: 10px 4px; text-align: center; border: 2px solid; }
+        .box.b-oggi { border-color: #f59e0b; }
+        .box.b-settimana { border-color: #10b981; }
+        .box.b-mese { border-color: #8b5cf6; }
+        .box.b-anno { border-color: #ec4899; }
+        .dc0 { color: #60a5fa !important; } .dc1 { color: #34d399 !important; } .dc2 { color: #f472b6 !important; } .dc3 { color: #fbbf24 !important; } .dc4 { color: #a78bfa !important; }
         .box b { display: block; font-size: 17px; }
         .box span { font-size: 12px; color: rgba(255,255,255,.65); }
         .per { display: flex; gap: 6px; margin: 6px 0 10px; }
@@ -136,7 +144,7 @@ class LettureCard extends HTMLElement {
         .ultime { margin-top: 12px; }
         .ultime h3 { margin: 0 0 6px; font-size: 15px; color: var(--chiaro); }
         .ultima-riga { display: flex; justify-content: space-between; font-size: 14px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.1); }
-        .fondo { margin-top: 14px; }
+        .fondo { margin-top: auto; padding-top: 14px; }
         .riga { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
         .campo { flex: 0 0 220px; max-width: 100%; min-width: 0; height: 42px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.2); background: rgba(0,0,0,.3); color: #fff; font-size: 15px; display: flex; align-items: center; cursor: pointer; }
         .campo.vuoto { color: rgba(255,255,255,.5); }
@@ -149,20 +157,21 @@ class LettureCard extends HTMLElement {
         .corpo { display: flex; flex-direction: column; gap: 14px; }
         .avviso { background: #7f1d1d; color: #fff; padding: 10px 12px; border-radius: 10px; font-size: 14px; margin-bottom: 12px; }
         .filtri-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-        .carosello { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 10px 13% 6px; scrollbar-width: none; perspective: 1000px; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+        .carosello { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 10px 7% 6px; scrollbar-width: none; perspective: 1000px; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
         .carosello::-webkit-scrollbar { display: none; }
-        .carosello .colf { flex: 0 0 74%; scroll-snap-align: center; opacity: .4; transform: rotateY(var(--rot, 0deg)) scale(.88); transition: transform .5s ease, opacity .5s ease; }
+        .carosello .colf { flex: 0 0 86%; scroll-snap-align: center; opacity: .4; transform: rotateY(var(--rot, 0deg)) scale(.88); transition: transform .5s ease, opacity .5s ease; }
         .carosello .colf.attiva { opacity: 1; transform: rotateY(0deg) scale(1); }
         .punti { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
         .punto { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.3); cursor: pointer; transition: background .3s, transform .3s; }
         .punto.attivo { background: var(--acc); transform: scale(1.3); }
         .colf { position: relative; overflow: hidden; min-height: 340px; background: rgba(0,0,0,.25); border-radius: 14px; border-top: 5px solid var(--c); }
-        .colf .foto-colonna { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: .3; pointer-events: none; z-index: 0; }
+        .colf .foto-colonna { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: .4; pointer-events: none; z-index: 0; }
         .colf .dentro { position: relative; z-index: 1; padding: 10px 8px; display: flex; flex-direction: column; gap: 6px; height: 100%; box-sizing: border-box; }
         .colf .cod { font-size: 26px; font-weight: 800; color: var(--c); }
         .colf .durata { font-size: 14px; color: rgba(255,255,255,.75); }
         .colf .lbl { font-size: 13px; color: rgba(255,255,255,.75); }
-        .colf input[type=date] { width: 100%; box-sizing: border-box; height: 36px; font-size: 14px; padding: 0 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.35); color: #fff; }
+        .colf input[type=date]::-webkit-calendar-picker-indicator { filter: invert(1) brightness(2); cursor: pointer; }
+        .colf input[type=date] { color-scheme: dark; width: 100%; box-sizing: border-box; height: 36px; font-size: 14px; padding: 0 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.35); color: #fff; }
         .colf .scad { font-size: 13px; color: rgba(255,255,255,.75); }
         .colf .scad b { font-size: 15px; color: #fff; }
         .colf .stato { font-size: 14px; min-height: 34px; }
@@ -540,8 +549,8 @@ class LettureCard extends HTMLElement {
     const switch_ = this._switch();
     const per = PERIODI.map(([k, nome, colore]) =>
       `<button type="button" data-periodo="${k}" style="--pc:${colore}" class="${k === periodo ? 'attivo' : ''}">${nome}</button>`).join('');
-    const ultime = storico.slice(-5).reverse().map((x) =>
-      `<div class="ultima-riga"><span>${this._data(x.data)}</span><b>${this._fmt(x.valore)} m³${x.consumo != null ? ` (+${this._fmt(x.consumo)})` : ''}</b></div>`).join('');
+    const ultime = storico.slice(-5).reverse().map((x, i) =>
+      `<div class="ultima-riga"><span class="dc${i}">${this._data(x.data)}</span><b>${this._fmt(x.valore)} m³${x.consumo != null ? ` (+${this._fmt(x.consumo)})` : ''}</b></div>`).join('');
 
     if (!this._hass.states[c.entity]) {
       return `<div class="barra-top"><div class="switch">${switch_}</div></div><div class="sub">Entità ${c.entity} non trovata: controlla la configurazione.</div>`;
@@ -550,12 +559,12 @@ class LettureCard extends HTMLElement {
     const sinistra = `
       <div class="nome">Contatore ${tipo}</div>
       <div class="val">${attuale !== null ? `${this._fmt(attuale)}<small>m³</small>` : '<small>nessuna lettura</small>'}</div>
-      ${ultimo ? `<div class="sub">Ultima lettura: ${this._data(ultimo.data)}</div>` : ''}
+      ${ultimo ? `<div class="sub">Ultima lettura: <span class="dc0">${this._data(ultimo.data)}</span></div>` : ''}
       <div class="stat">
-        <div class="box"><b>${this._fmt(st.oggi)} m³</b><span>Oggi</span></div>
-        <div class="box"><b>${this._fmt(st.settimana)} m³</b><span>Questa settimana</span></div>
-        <div class="box"><b>${this._fmt(st.mese)} m³</b><span>Questo mese</span></div>
-        <div class="box"><b>${this._fmt(st.anno)} m³</b><span>Quest'anno</span></div>
+        <div class="box b-oggi"><b>${this._fmt(st.oggi)} m³</b><span>Oggi</span></div>
+        <div class="box b-settimana"><b>${this._fmt(st.settimana)} m³</b><span>Questa settimana</span></div>
+        <div class="box b-mese"><b>${this._fmt(st.mese)} m³</b><span>Questo mese</span></div>
+        <div class="box b-anno"><b>${this._fmt(st.anno)} m³</b><span>Quest'anno</span></div>
       </div>
       <div class="totali">
         <span>Totale ultimi 12 mesi: <b>${this._fmt(st.totale12)} m³</b></span>
