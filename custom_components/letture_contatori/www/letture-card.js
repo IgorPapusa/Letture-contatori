@@ -1,5 +1,5 @@
-// Card Letture contatori v1.6.6: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
-const LETTURE_VERSION = '1.6.6';
+// Card Letture contatori v1.6.7: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
+const LETTURE_VERSION = '1.6.7';
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
   { tipo: 'Gas', entity: 'input_number.lettura_contatore_gas' },
@@ -238,6 +238,34 @@ class LettureCard extends HTMLElement {
           .grafico { height: 200px; }
           .colonna { height: 176px; }
         }
+        .colf { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+        .colf .foto-colonna { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; max-height: none; object-fit: contain; opacity: .22; z-index: 0; }
+        .colf:hover .foto-colonna { opacity: .35; }
+        .colf .dentro { padding: 12px 12px 0; gap: 6px; }
+        .colf .cod { font-size: 22px; }
+        .colf .stato { min-height: 0; font-size: 13px; }
+        .colf .btn-oggi { margin: auto 12px 12px; width: calc(100% - 24px); height: 34px; font-size: 13px; padding: 0 10px; }
+        .conf-ov { position: absolute; inset: 0; z-index: 5; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; }
+        .conf-box { background: #10263f; border: 1px solid rgba(255,255,255,.15); border-radius: 16px; padding: 18px; width: 100%; max-width: 340px; box-sizing: border-box; }
+        .conf-tit { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+        .conf-sub { font-size: 13px; color: rgba(255,255,255,.7); margin-bottom: 14px; }
+        .conf-foot { display: flex; gap: 8px; }
+        .conf-foot button { flex: 1; }
+        @media (max-width: 700px) {
+          .filtro-view .colsx .nome, .filtro-view .colsx .val, .filtro-view .colsx .sub, .filtro-view .colsx .stat, .filtro-view .colsx .totali, .filtro-view .colsx .fondo { display: none; }
+          .filtro-view .carosello { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; overflow: visible; scroll-snap-type: none; padding: 4px 0; }
+          .filtro-view .carosello .colf { flex: none; width: auto; opacity: 1 !important; transform: none !important; }
+          .filtro-view .punti { display: none; }
+          .filtro-view .colf { min-height: 0; }
+          .filtro-view .colf .dentro { padding: 8px 8px 0; gap: 4px; }
+          .filtro-view .colf .cod { font-size: 20px; }
+          .filtro-view .colf .durata, .filtro-view .colf .lbl { font-size: 11px; }
+          .filtro-view .colf input[type=date] { height: 30px; font-size: 11px; padding: 0 4px; }
+          .filtro-view .colf .scad { font-size: 11px; }
+          .filtro-view .colf .scad b { font-size: 12px; }
+          .filtro-view .colf .stato { font-size: 11px; }
+          .filtro-view .colf .btn-oggi { margin: auto 6px 8px; width: calc(100% - 12px); height: 30px; font-size: 12px; padding: 0 4px; }
+        }
       </style>
       <ha-card>
         <div class="icona-sfondo" id="sfondo"></div>
@@ -250,6 +278,7 @@ class LettureCard extends HTMLElement {
         </div>
       </ha-card>
       <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+      <input type="file" id="galleria" accept="image/*" hidden>
       <div class="overlay nascosto" id="ov">
         <div class="popup">
           <div class="pop-top" id="scan">
@@ -301,13 +330,15 @@ class LettureCard extends HTMLElement {
       const per = e.target.closest('[data-periodo]');
       if (per) { this._periodi[this._tipo] = per.dataset.periodo; this._firma = null; this._render(); return; }
       if (e.target.closest('[data-apri]')) { this._apriPopup(); return; }
-      if (e.target.closest('[data-foto]')) { this._apriCamera(); return; }
+      if (e.target.closest('[data-foto]')) { this.shadowRoot.getElementById('galleria').click(); return; }
+      if (e.target.closest('[data-conf-no]')) { this._confFiltro = null; this._firma = null; this._render(); return; }
+      if (e.target.closest('[data-conf-ok]')) { const cod = this._confFiltro; this._confFiltro = null; this._firma = null; this._render(); this._cambiaFiltro(cod); return; }
       if (e.target.closest('[data-excel]')) { this._esportaExcel(); return; }
       if (e.target.closest('[data-salva]')) { this._salva(); return; }
       const punto = e.target.closest('[data-punto]');
       if (punto) { this._ultimaInterazione = Date.now(); this._scorriA(Number(punto.dataset.punto)); return; }
       const oggi = e.target.closest('[data-oggi]');
-      if (oggi) { this._cambiaFiltro(oggi.dataset.oggi); }
+      if (oggi) { this._confFiltro = oggi.dataset.oggi; this._firma = null; this._render(); }
     });
     r.getElementById('contenuto').addEventListener('change', (e) => {
       const inp = e.target.closest('[data-data]');
@@ -316,6 +347,11 @@ class LettureCard extends HTMLElement {
 
     r.querySelector('.intest').addEventListener('click', (e) => { if (e.target.closest('[data-excel]')) this._esportaExcel(); });
     r.getElementById('cam').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (file) this._fotoScelta(file);
+    });
+    r.getElementById('galleria').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       e.target.value = '';
       if (file) this._fotoScelta(file);
@@ -455,6 +491,7 @@ class LettureCard extends HTMLElement {
       m: this._messaggio,
       f: this._filtri,
       mf: this._msgFiltri,
+      cf: this._confFiltro,
     });
     if (firma === this._firma) return;
     this._firma = firma;
@@ -534,7 +571,7 @@ class LettureCard extends HTMLElement {
           ${storico}
         </div>
         <img class="foto-colonna" src="${f.foto}" alt="${f.cod}">
-        <button type="button" class="btn-oggi" data-oggi="${f.cod}">Cambiata oggi</button>
+        <button type="button" class="btn-oggi" data-oggi="${f.cod}">Sostituita</button>
       </div>`;
     }).join('');
 
@@ -543,7 +580,17 @@ class LettureCard extends HTMLElement {
       ${avviso}
       <div class="carosello">${colonne}</div>
       <div class="punti">${FILTRI_INFO.map((_, i) => `<span class="punto" data-punto="${i}"></span>`).join('')}</div>
-      <div class="msg ${this._msgFiltri && this._msgFiltri.err ? 'err' : ''}">${this._msgFiltri ? this._msgFiltri.testo : ''}</div>`;
+      <div class="msg ${this._msgFiltri && this._msgFiltri.err ? 'err' : ''}">${this._msgFiltri ? this._msgFiltri.testo : ''}</div>
+      ${this._confFiltro ? this._confHtml(this._confFiltro) : ''}`;
+  }
+
+  _confHtml(cod) {
+    const f = FILTRI_INFO.find((x) => x.cod === cod);
+    return `<div class="conf-ov"><div class="conf-box" style="--c:${f.colore}">
+      <div class="conf-tit">Confermi la sostituzione della cartuccia ${cod}?</div>
+      <div class="conf-sub">La data di oggi diventa l'ultimo cambio e la scadenza si ricalcola con la stessa durata (${f.mesi} mesi).</div>
+      <div class="conf-foot"><button type="button" class="secondario" data-conf-no="1">Annulla</button><button type="button" data-conf-ok="1" style="background:var(--c)">Conferma</button></div>
+    </div></div>`;
   }
 
   async _cambiaFiltro(cartuccia) {
@@ -601,7 +648,7 @@ class LettureCard extends HTMLElement {
         <div class="riga">
           <div class="campo ${pendente == null ? 'vuoto' : ''}" data-apri="1">${pendente == null ? 'Nuova lettura' : this._fmt(pendente) + ' m³'}</div>
           <button type="button" data-salva="1" ${pendente == null ? 'disabled' : ''}>Salva</button>
-          <button type="button" data-foto="1" class="${fotoAllegata ? 'foto-ok' : 'secondario'}">📷 Foto${fotoAllegata ? ' ✓' : ''}</button>
+          <button type="button" data-foto="1" class="${fotoAllegata ? 'foto-ok' : 'secondario'}">🖼 Carica foto${fotoAllegata ? ' ✓' : ''}</button>
         </div>
         <div class="msg ${msg && msg.err ? 'err' : ''}">${msg ? msg.testo : ''}</div>
       </div>`;
@@ -610,7 +657,7 @@ class LettureCard extends HTMLElement {
   _vista() {
     const tipo = this._tipo;
     if (tipo === TAB_FILTRO) {
-      return `<div class="corpo"><div class="colsx">${this._sinistra(this._contatoreBase)}</div><div class="coldx">${this._destraFiltri()}</div></div>`;
+      return `<div class="corpo filtro-view"><div class="colsx">${this._sinistra(this._contatoreBase)}</div><div class="coldx">${this._destraFiltri()}</div></div>`;
     }
     const c = this._config(tipo);
     if (!this._hass.states[c.entity]) {
