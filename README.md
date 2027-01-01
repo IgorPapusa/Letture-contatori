@@ -2,7 +2,7 @@
 
 Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e salva tutto in JSON ed Excel.
 
-**Versione 1.6.6**
+**Versione 1.7.0**
 
 ## Cosa fa
 
@@ -73,6 +73,10 @@ Scrivi la nuova lettura nella card e premi **Salva**. In alternativa, puoi usare
 
 - `letture.json`: storico completo, fonte dei dati.
 - `letture_contatori.xlsx`: un foglio per contatore, con Data, Ora, Lettura, Consumo, Giorni, Media giornaliera e Media su 30 giorni.
+
+## Cambio contatore
+
+Quando sostituisci un contatore, usa il pulsante **Cambio contatore** nella scheda Gas o Acqua e inserisci la lettura di partenza del nuovo contatore (di solito 0). Le statistiche e i consumi restano continui: il primo consumo del nuovo contatore è calcolato dall'ultima lettura del vecchio. Il servizio è `letture_contatori.cambia_contatore`.
 
 ## Requisiti
 
