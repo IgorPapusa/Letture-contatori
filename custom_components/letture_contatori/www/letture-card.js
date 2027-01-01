@@ -1,5 +1,5 @@
-// Card Letture contatori v1.6.7: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
-const LETTURE_VERSION = '1.6.7';
+// Card Letture contatori v1.7.0: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
+const LETTURE_VERSION = '1.7.0';
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
   { tipo: 'Gas', entity: 'input_number.lettura_contatore_gas' },
@@ -25,6 +25,7 @@ const PERIODI = [
   ['anni', 'Anni', '#ec4899'],
 ];
 const CIFRE_INTERE = 6;
+const SOGLIA_SEI_CIFRE = 90000;
 const CIFRE_DECIMALI = 3;
 const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
 const SVG_GOCCIA = '<svg viewBox="0 0 24 24"><path d="M12 2.5C12 2.5 5 10.2 5 15a7 7 0 0 0 14 0c0-4.8-7-12.5-7-12.5z"/></svg>';
@@ -252,7 +253,7 @@ class LettureCard extends HTMLElement {
         .conf-foot { display: flex; gap: 8px; }
         .conf-foot button { flex: 1; }
         @media (max-width: 700px) {
-          .filtro-view .colsx .nome, .filtro-view .colsx .val, .filtro-view .colsx .sub, .filtro-view .colsx .stat, .filtro-view .colsx .totali, .filtro-view .colsx .fondo { display: none; }
+          .filtro-view .colsx .val, .filtro-view .colsx .sub, .filtro-view .colsx .stat, .filtro-view .colsx .totali, .filtro-view .colsx .fondo { display: none; }
           .filtro-view .carosello { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; overflow: visible; scroll-snap-type: none; padding: 4px 0; }
           .filtro-view .carosello .colf { flex: none; width: auto; opacity: 1 !important; transform: none !important; }
           .filtro-view .punti { display: none; }
@@ -266,6 +267,17 @@ class LettureCard extends HTMLElement {
           .filtro-view .colf .stato { font-size: 11px; }
           .filtro-view .colf .btn-oggi { margin: auto 6px 8px; width: calc(100% - 12px); height: 30px; font-size: 12px; padding: 0 4px; }
         }
+        .intest { min-height: 40px; }
+        .riga-sec { margin-top: 8px; }
+        .cambio-in { width: 100%; box-sizing: border-box; height: 42px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.2); background: rgba(0,0,0,.3); color: #fff; font-size: 16px; padding: 0 12px; margin: 8px 0 12px; }
+        .cm-mese { padding: 6px 0; border-top: 1px solid rgba(255,255,255,.1); }
+        .cm-nome { display: block; font-size: 14px; font-weight: 600; color: var(--chiaro); }
+        .cm-riga { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: center; font-size: 12px; margin-top: 3px; }
+        .cm-track { height: 8px; background: rgba(255,255,255,.08); border-radius: 4px; overflow: hidden; }
+        .cm-bar { height: 100%; border-radius: 4px; }
+        .cm-bar.vecchio { background: #64748b; }
+        .cm-bar.nuovo { background: #3b9ae1; }
+        @media (max-width: 700px) { :host { margin-top: -8px; } }
       </style>
       <ha-card>
         <div class="icona-sfondo" id="sfondo"></div>
@@ -331,6 +343,9 @@ class LettureCard extends HTMLElement {
       if (per) { this._periodi[this._tipo] = per.dataset.periodo; this._firma = null; this._render(); return; }
       if (e.target.closest('[data-apri]')) { this._apriPopup(); return; }
       if (e.target.closest('[data-foto]')) { this.shadowRoot.getElementById('galleria').click(); return; }
+      if (e.target.closest('[data-cambio]')) { this._cambio = { tipo: this._contatore() }; this._firma = null; this._render(); return; }
+      if (e.target.closest('[data-cambio-no]')) { this._cambio = null; this._firma = null; this._render(); return; }
+      if (e.target.closest('[data-cambio-ok]')) { this._confermaCambio(); return; }
       if (e.target.closest('[data-conf-no]')) { this._confFiltro = null; this._firma = null; this._render(); return; }
       if (e.target.closest('[data-conf-ok]')) { const cod = this._confFiltro; this._confFiltro = null; this._firma = null; this._render(); this._cambiaFiltro(cod); return; }
       if (e.target.closest('[data-excel]')) { this._esportaExcel(); return; }
@@ -492,13 +507,14 @@ class LettureCard extends HTMLElement {
       f: this._filtri,
       mf: this._msgFiltri,
       cf: this._confFiltro,
+      cb: this._cambio,
     });
     if (firma === this._firma) return;
     this._firma = firma;
     this._applicaTema();
     if (this._animando) this._fermaScorrimento();
     r.getElementById('contenuto').innerHTML = this._vista();
-    r.getElementById('azioni').innerHTML = this._tipo === TAB_FILTRO ? '' : '<button type="button" class="excel" data-excel="1">📊 Excel</button>';
+    r.getElementById('azioni').innerHTML = this._tipo === TAB_FILTRO ? '<button type="button" class="excel" style="visibility:hidden" tabindex="-1">📊 Excel</button>' : '<button type="button" class="excel" data-excel="1">📊 Excel</button>';
     if (this._tipo === TAB_FILTRO) this._posizionaCarosello();
   }
 
@@ -635,10 +651,10 @@ class LettureCard extends HTMLElement {
       <div class="val">${attuale !== null ? `${this._fmt(attuale)}<small>m³</small>` : '<small>nessuna lettura</small>'}</div>
       ${ultimo ? `<div class="sub">Ultima lettura: <span class="dc0">${this._data(ultimo.data)}</span></div>` : ''}
       <div class="stat">
-        <div class="box b-oggi"><b>${this._fmt(st.oggi)} m³</b><span>Oggi</span></div>
-        <div class="box b-settimana"><b>${this._fmt(st.settimana)} m³</b><span>Questa settimana</span></div>
-        <div class="box b-mese"><b>${this._fmt(st.mese)} m³</b><span>Questo mese</span></div>
-        <div class="box b-anno"><b>${this._fmt(st.anno)} m³</b><span>Quest'anno</span></div>
+        <div class="box b-oggi"><b>${this._fmt(st.oggi)} m³</b><span>Giorno</span></div>
+        <div class="box b-settimana"><b>${this._fmt(st.settimana)} m³</b><span>Settimana</span></div>
+        <div class="box b-mese"><b>${this._fmt(st.mese)} m³</b><span>Mese</span></div>
+        <div class="box b-anno"><b>${this._fmt(st.anno)} m³</b><span>Annuo</span></div>
       </div>
       <div class="totali">
         <span>Totale ultimi 12 mesi: <b>${this._fmt(st.totale12)} m³</b></span>
@@ -650,6 +666,7 @@ class LettureCard extends HTMLElement {
           <button type="button" data-salva="1" ${pendente == null ? 'disabled' : ''}>Salva</button>
           <button type="button" data-foto="1" class="${fotoAllegata ? 'foto-ok' : 'secondario'}">🖼 Carica foto${fotoAllegata ? ' ✓' : ''}</button>
         </div>
+        <div class="riga-sec"><button type="button" class="secondario" data-cambio="1">Cambio contatore</button></div>
         <div class="msg ${msg && msg.err ? 'err' : ''}">${msg ? msg.testo : ''}</div>
       </div>`;
   }
@@ -657,7 +674,7 @@ class LettureCard extends HTMLElement {
   _vista() {
     const tipo = this._tipo;
     if (tipo === TAB_FILTRO) {
-      return `<div class="corpo filtro-view"><div class="colsx">${this._sinistra(this._contatoreBase)}</div><div class="coldx">${this._destraFiltri()}</div></div>`;
+      return `<div class="corpo filtro-view"><div class="colsx">${this._sinistra(this._contatoreBase)}</div><div class="coldx">${this._destraFiltri()}</div></div>${this._cambio ? this._cambioHtml(this._cambio.tipo) : ''}`;
     }
     const c = this._config(tipo);
     if (!this._hass.states[c.entity]) {
@@ -673,8 +690,9 @@ class LettureCard extends HTMLElement {
     const destra = `
       <div class="per">${per}</div>
       ${storico.length ? this._grafico(st.ints, periodo) : '<div class="sub">Nessun dato ancora.</div>'}
-      ${ultime ? `<div class="ultime"><h3>Ultime letture</h3>${ultime}</div>` : ''}`;
-    return `<div class="corpo"><div class="colsx">${this._sinistra(tipo)}</div><div class="coldx">${destra}</div></div>`;
+      ${ultime ? `<div class="ultime"><h3>Ultime letture</h3>${ultime}</div>` : ''}
+      ${this._confrontoMensile(storico)}`;
+    return `<div class="corpo"><div class="colsx">${this._sinistra(tipo)}</div><div class="coldx">${destra}</div></div>${this._cambio ? this._cambioHtml(this._cambio.tipo) : ''}`;
   }
 
   _apriCamera() {
@@ -754,11 +772,12 @@ class LettureCard extends HTMLElement {
     const tipo = this._contatore();
     let base = this._pendente[tipo] != null ? this._pendente[tipo] : (this._valoreAttuale(tipo) || 0);
     if (valoreIniziale != null) base = valoreIniziale;
+    const nInt = base >= SOGLIA_SEI_CIFRE ? 6 : 5;
     const intero = Math.floor(base);
     const decimali = Math.round((base - intero) * Math.pow(10, CIFRE_DECIMALI));
-    const cifreInt = String(intero).padStart(CIFRE_INTERE, '0').slice(-CIFRE_INTERE).split('').map(Number);
+    const cifreInt = String(intero).padStart(nInt, '0').slice(-nInt).split('').map(Number);
     const cifreDec = String(decimali).padStart(CIFRE_DECIMALI, '0').split('').map(Number);
-    this._popup = { tipo, cifre: [...cifreInt, ...cifreDec] };
+    this._popup = { tipo, nInt, cifre: [...cifreInt, ...cifreDec] };
     this._applicaTema();
     const r = this.shadowRoot;
     r.getElementById('pop-titolo').textContent = `Lettura del contatore «${tipo}»`;
@@ -774,8 +793,8 @@ class LettureCard extends HTMLElement {
     const colonne = cifre.map((d, k) => {
       const sopra = (d + 9) % 10;
       const sotto = (d + 1) % 10;
-      const classe = k >= CIFRE_INTERE ? 'col dec' : 'col';
-      const sep = k === CIFRE_INTERE ? '<span class="virgola">,</span>' : '';
+      const classe = k >= this._popup.nInt ? 'col dec' : 'col';
+      const sep = k === this._popup.nInt ? '<span class="virgola">,</span>' : '';
       return `${sep}<div class="${classe}" data-k="${k}">
         <div class="n">${sopra}</div><div class="n cur">${d}</div><div class="n">${sotto}</div>
       </div>`;
@@ -785,8 +804,8 @@ class LettureCard extends HTMLElement {
 
   _valoreRuote() {
     const cifre = this._popup.cifre;
-    const intero = Number(cifre.slice(0, CIFRE_INTERE).join(''));
-    const decimali = Number(cifre.slice(CIFRE_INTERE).join('')) / Math.pow(10, CIFRE_DECIMALI);
+    const intero = Number(cifre.slice(0, this._popup.nInt).join(''));
+    const decimali = Number(cifre.slice(this._popup.nInt).join('')) / Math.pow(10, CIFRE_DECIMALI);
     return Math.round((intero + decimali) * 1000) / 1000;
   }
 
@@ -816,6 +835,62 @@ class LettureCard extends HTMLElement {
     const d = new Date();
     const p = (n) => String(n).padStart(2, '0');
     return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()}_${p(d.getHours())}${p(d.getMinutes())}_${tipo}_${Math.floor(valore)}.jpg`;
+  }
+
+  _cambioHtml(tipo) {
+    return `<div class="conf-ov"><div class="conf-box">
+      <div class="conf-tit">Cambio contatore ${tipo}</div>
+      <div class="conf-sub">Lettura di partenza del nuovo contatore (di solito 0). I consumi e le statistiche restano continui.</div>
+      <input type="number" id="cambio-val" class="cambio-in" min="0" step="0.001" value="0">
+      <div class="conf-foot"><button type="button" class="secondario" data-cambio-no="1">Annulla</button><button type="button" data-cambio-ok="1">Conferma</button></div>
+    </div></div>`;
+  }
+
+  async _confermaCambio() {
+    const tipo = this._cambio && this._cambio.tipo;
+    const el = this.shadowRoot.getElementById('cambio-val');
+    const valore = el ? Number(el.value) : NaN;
+    this._cambio = null;
+    if (!tipo || !isFinite(valore) || valore < 0) {
+      this._firma = null;
+      this._render();
+      return;
+    }
+    try {
+      await this._hass.callService('letture_contatori', 'cambia_contatore', { tipo, valore });
+      delete this._pendente[tipo];
+      this._messaggio = { tipo, err: false, testo: `Contatore ${tipo} sostituito: ripartenza da ${this._fmt(valore)} m³` };
+      this._storico = null;
+    } catch (e) {
+      this._messaggio = { tipo, err: true, testo: 'Errore: ' + ((e && e.message) || 'impossibile sostituire il contatore') };
+    }
+    this._firma = null;
+    this._render();
+    if (!this._storico) this._caricaStorico();
+  }
+
+  _confrontoMensile(storico) {
+    const cons = storico.filter((r) => r.consumo != null);
+    if (!cons.length) return '';
+    const annoNuovo = Math.max(...cons.map((r) => new Date(r.data).getFullYear()));
+    const annoVecchio = annoNuovo - 1;
+    const mesi = Array.from({ length: 12 }, () => ({ nuovo: 0, vecchio: 0 }));
+    cons.forEach((r) => {
+      const d = new Date(r.data);
+      if (d.getFullYear() === annoNuovo) mesi[d.getMonth()].nuovo += r.consumo;
+      else if (d.getFullYear() === annoVecchio) mesi[d.getMonth()].vecchio += r.consumo;
+    });
+    const massimo = Math.max(1, ...mesi.flatMap((m) => [m.nuovo, m.vecchio]));
+    const nomi = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+    const larghezza = (v) => Math.round((v / massimo) * 100);
+    const righe = mesi.map((m, i) => {
+      if (!m.nuovo && !m.vecchio) return '';
+      return `<div class="cm-mese"><span class="cm-nome">${nomi[i]}</span>
+        <div class="cm-riga"><span class="cm-anno">${annoVecchio}</span><div class="cm-track"><div class="cm-bar vecchio" style="width:${larghezza(m.vecchio)}%"></div></div><b>${this._fmt(m.vecchio)} m³</b></div>
+        <div class="cm-riga"><span class="cm-anno">${annoNuovo}</span><div class="cm-track"><div class="cm-bar nuovo" style="width:${larghezza(m.nuovo)}%"></div></div><b>${this._fmt(m.nuovo)} m³</b></div>
+      </div>`;
+    }).join('');
+    return `<div class="ultime confronto"><h3>Confronto mensile</h3>${righe}</div>`;
   }
 
   async _salva() {
