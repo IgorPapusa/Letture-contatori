@@ -1,4 +1,4 @@
-"""Integrazione Letture contatori v1.6.7: salva letture di gas e acqua in JSON ed Excel."""
+"""Integrazione Letture contatori v1.7.0: salva letture di gas e acqua in JSON ed Excel."""
 import base64
 import json
 import logging
@@ -18,10 +18,10 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event
 import homeassistant.helpers.config_validation as cv
 
-from .letture_core import CARTELLA, TIPI, carica, importa, percorsi, salva_lettura
+from .letture_core import CARTELLA, TIPI, cambia_contatore, carica, importa, percorsi, salva_lettura
 
 DOMAIN = "letture_contatori"
-VERSION = "1.6.7"
+VERSION = "1.7.0"
 CARD_URL = f"/{DOMAIN}/letture-card.js"
 CARD_PATH = Path(__file__).parent / "www" / "letture-card.js"
 
@@ -70,6 +70,14 @@ FILTRO_SCHEMA = vol.Schema(
     {
         vol.Required("cartuccia"): vol.In(FILTRI),
         vol.Optional("data"): cv.string,
+    }
+)
+
+
+CAMBIO_SCHEMA = vol.Schema(
+    {
+        vol.Required("tipo"): vol.In(TIPI),
+        vol.Required("valore"): vol.All(vol.Coerce(float), vol.Range(min=0)),
     }
 )
 
@@ -200,6 +208,7 @@ def _attributi(tipo: str, record: dict) -> dict:
         "giorni": record.get("giorni"),
         "media_giornaliera": record.get("media_giornaliera"),
         "media_30": record.get("media_30"),
+        "raw": record.get("raw", record.get("valore")),
     }
 
 
@@ -215,6 +224,9 @@ def _ultimo_valore(hass: HomeAssistant, tipo: str) -> float | None:
     sens = hass.states.get(f"sensor.letture_{tipo.lower()}")
     if sens is None:
         return None
+    raw = sens.attributes.get("raw")
+    if raw is not None:
+        return float(raw)
     try:
         return float(sens.state)
     except ValueError:
@@ -301,6 +313,25 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         _LOGGER.info("Ultimo cambio di %s corretto a %s", cartuccia, data_iso)
 
     hass.services.async_register(DOMAIN, "correggi_filtro", _correggi_filtro, schema=FILTRO_SCHEMA)
+
+    async def _cambio_contatore(call: ServiceCall) -> None:
+        tipo = call.data["tipo"]
+        valore = call.data["valore"]
+        try:
+            ultimo = await hass.async_add_executor_job(cambia_contatore, base, tipo, valore)
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        _imposta_stato(hass, tipo, {"valore": ultimo, "raw": valore})
+        entity = entities.get(tipo)
+        if entity:
+            await hass.services.async_call(
+                "input_number", "set_value",
+                {"entity_id": entity, "value": valore},
+                blocking=True,
+            )
+        _LOGGER.info("Contatore %s sostituito: ripartenza da %s (ultima lettura continua %s)", tipo, valore, ultimo)
+
+    hass.services.async_register(DOMAIN, "cambia_contatore", _cambio_contatore, schema=CAMBIO_SCHEMA)
 
     async def _importa_letture(call: ServiceCall) -> None:
         tipo = call.data["tipo"]

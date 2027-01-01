@@ -63,15 +63,42 @@ def salva_lettura(base, tipo, valore, quando=None):
     json_file, xlsx_file = percorsi(base)
     dati = carica(json_file)
     storico = dati.setdefault(tipo, [])
+    off = dati.get("offset", {}).get(tipo, 0)
+    virtuale = round(valore + off, 3)
 
-    if storico and valore < storico[-1]["valore"]:
-        raise ValueError(f"La lettura non può essere più bassa di {storico[-1]['valore']}")
+    if storico and virtuale < storico[-1]["valore"]:
+        minimo = round(storico[-1]["valore"] - off, 3)
+        raise ValueError(f"La lettura non può essere più bassa di {minimo}")
 
-    storico.append({"data": quando.isoformat(timespec="minutes"), "valore": valore})
+    storico.append({"data": quando.isoformat(timespec="minutes"), "valore": virtuale, "raw": valore})
     ricalcola(storico)
     json_file.write_text(json.dumps(dati, ensure_ascii=False, indent=2), encoding="utf-8")
     scrivi_excel(xlsx_file, dati)
     return storico[-1]
+
+
+def cambia_contatore(base, tipo, start, quando=None):
+    """Registra la sostituzione del contatore: le letture successive ripartono da start,
+    ma il valore continuo (usato per consumi e statistiche) non cambia.
+
+    Restituisce l'ultima lettura continua, cioè il valore al momento della sostituzione.
+    """
+    if tipo not in TIPI:
+        raise ValueError("Tipo non valido: usa Gas o Acqua")
+    if start < 0:
+        raise ValueError("La lettura di partenza non può essere negativa")
+    quando = quando or datetime.now()
+    json_file, xlsx_file = percorsi(base)
+    dati = carica(json_file)
+    storico = dati.setdefault(tipo, [])
+    ultimo = storico[-1]["valore"] if storico else 0.0
+    dati.setdefault("offset", {})[tipo] = round(ultimo - start, 3)
+    dati.setdefault("cambi", {}).setdefault(tipo, []).append(
+        {"data": quando.isoformat(timespec="minutes"), "start": start, "ultimo": ultimo}
+    )
+    json_file.write_text(json.dumps(dati, ensure_ascii=False, indent=2), encoding="utf-8")
+    scrivi_excel(xlsx_file, dati)
+    return ultimo
 
 
 def scrivi_excel(xlsx_file, dati):

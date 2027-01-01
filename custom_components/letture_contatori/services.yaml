@@ -61,3 +61,24 @@ correggi_filtro:
       required: false
       selector:
         date:
+
+cambia_contatore:
+  name: Cambia contatore
+  description: Registra la sostituzione del contatore. Le letture successive partono dal valore indicato, e consumi e statistiche restano continui.
+  fields:
+    tipo:
+      name: Tipo
+      required: true
+      selector:
+        select:
+          options:
+            - Gas
+            - Acqua
+    valore:
+      name: Lettura di partenza del nuovo contatore
+      required: true
+      selector:
+        number:
+          min: 0
+          mode: box
+          step: 0.001
