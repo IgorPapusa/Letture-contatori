@@ -1,5 +1,5 @@
-// Card Letture contatori v1.6.5: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
-const LETTURE_VERSION = '1.6.5';
+// Card Letture contatori v1.6.6: acqua, gas e filtri WaterDrop, con sfondi e storico cambi.
+const LETTURE_VERSION = '1.6.6';
 const CONTATORI_DEFAULT = [
   { tipo: 'Acqua', entity: 'input_number.lettura_contatore_acqua' },
   { tipo: 'Gas', entity: 'input_number.lettura_contatore_gas' },
@@ -43,6 +43,7 @@ class LettureCard extends HTMLElement {
     this._storico = null;
     this._caricamento = false;
     this._tipo = this._cfg.contatori[0].tipo;
+    this._contatoreBase = this._cfg.contatori[0].tipo;
     this._periodi = {};
     this._pendente = {};
     this._foto = {};
@@ -157,6 +158,7 @@ class LettureCard extends HTMLElement {
         .msg { font-size: 14px; min-height: 18px; margin-top: 8px; color: #4ade80; }
         .msg.err { color: #f87171; }
         .corpo { display: flex; flex-direction: column; gap: 14px; }
+        .coldx { min-width: 0; container-type: inline-size; }
         .avviso { background: #7f1d1d; color: #fff; padding: 10px 12px; border-radius: 10px; font-size: 14px; margin-bottom: 12px; }
         .filtri-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
         .carosello { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 10px 7% 6px; scrollbar-width: none; perspective: 1000px; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
@@ -288,7 +290,14 @@ class LettureCard extends HTMLElement {
 
     r.getElementById('contenuto').addEventListener('click', (e) => {
       const sel = e.target.closest('[data-tipo-sel]');
-      if (sel) { this._tipo = sel.dataset.tipoSel; this._firma = null; this._messaggio = null; this._render(); return; }
+      if (sel) {
+        this._tipo = sel.dataset.tipoSel;
+        if (this._tipo !== TAB_FILTRO) this._contatoreBase = this._tipo;
+        this._firma = null;
+        this._messaggio = null;
+        this._render();
+        return;
+      }
       const per = e.target.closest('[data-periodo]');
       if (per) { this._periodi[this._tipo] = per.dataset.periodo; this._firma = null; this._render(); return; }
       if (e.target.closest('[data-apri]')) { this._apriPopup(); return; }
@@ -354,6 +363,8 @@ class LettureCard extends HTMLElement {
   }
 
   _config(tipo) { return this._cfg.contatori.find((c) => c.tipo === tipo); }
+
+  _contatore() { return this._tipo === TAB_FILTRO ? this._contatoreBase : this._tipo; }
 
   _valoreAttuale(tipo) {
     const s = this._hass.states[this._config(tipo).entity];
@@ -479,7 +490,7 @@ class LettureCard extends HTMLElement {
       `<button type="button" data-tipo-sel="${x}" class="${x === this._tipo ? 'attivo' : ''}">${ETICHETTE_TAB[x] || x}</button>`).join('');
   }
 
-  _vistaFiltri() {
+  _destraFiltri() {
     const oggi = new Date();
     oggi.setHours(0, 0, 0, 0);
     const info = FILTRI_INFO.map((f) => {
@@ -528,7 +539,6 @@ class LettureCard extends HTMLElement {
     }).join('');
 
     return `
-      <div class="barra-top"><div class="switch">${this._switch()}</div></div>
       <div class="nome">Filtri WaterDrop</div>
       ${avviso}
       <div class="carosello">${colonne}</div>
@@ -557,30 +567,22 @@ class LettureCard extends HTMLElement {
     }
   }
 
-  _vista() {
-    const tipo = this._tipo;
-    if (tipo === TAB_FILTRO) return this._vistaFiltri();
+  _sinistra(tipo) {
     const c = this._config(tipo);
     const storico = (this._storico && this._storico[tipo]) || [];
     const ultimo = storico[storico.length - 1];
-    const periodo = this._periodi[tipo] || 'mesi';
     const st = this._statistiche(storico);
     const attuale = this._valoreAttuale(tipo);
     const pendente = this._pendente[tipo];
     const fotoAllegata = !!this._foto[tipo];
     const msg = this._messaggio && this._messaggio.tipo === tipo ? this._messaggio : null;
-
     const switch_ = this._switch();
-    const per = PERIODI.map(([k, nome, colore]) =>
-      `<button type="button" data-periodo="${k}" style="--pc:${colore}" class="${k === periodo ? 'attivo' : ''}">${nome}</button>`).join('');
-    const ultime = storico.slice(-5).reverse().map((x, i) =>
-      `<div class="ultima-riga"><span class="dc${i}">${this._data(x.data)}</span><b>${this._fmt(x.valore)} m³${x.consumo != null ? ` (+${this._fmt(x.consumo)})` : ''}</b></div>`).join('');
 
     if (!this._hass.states[c.entity]) {
-      return `<div class="barra-top"><div class="switch">${switch_}</div></div><div class="sub">Entità ${c.entity} non trovata: controlla la configurazione.</div>`;
+      return `<div class="switch switch-mini">${switch_}</div><div class="sub">Entità ${c.entity} non trovata: controlla la configurazione.</div>`;
     }
 
-    const sinistra = `
+    return `
       <div class="nome">Contatore ${tipo}</div>
       <div class="switch switch-mini">${switch_}</div>
       <div class="val">${attuale !== null ? `${this._fmt(attuale)}<small>m³</small>` : '<small>nessuna lettura</small>'}</div>
@@ -603,18 +605,29 @@ class LettureCard extends HTMLElement {
         </div>
         <div class="msg ${msg && msg.err ? 'err' : ''}">${msg ? msg.testo : ''}</div>
       </div>`;
+  }
 
+  _vista() {
+    const tipo = this._tipo;
+    if (tipo === TAB_FILTRO) {
+      return `<div class="corpo"><div class="colsx">${this._sinistra(this._contatoreBase)}</div><div class="coldx">${this._destraFiltri()}</div></div>`;
+    }
+    const c = this._config(tipo);
+    if (!this._hass.states[c.entity]) {
+      return `<div class="barra-top"><div class="switch">${this._switch()}</div></div><div class="sub">Entità ${c.entity} non trovata: controlla la configurazione.</div>`;
+    }
+    const storico = (this._storico && this._storico[tipo]) || [];
+    const periodo = this._periodi[tipo] || 'mesi';
+    const st = this._statistiche(storico);
+    const per = PERIODI.map(([k, nome, colore]) =>
+      `<button type="button" data-periodo="${k}" style="--pc:${colore}" class="${k === periodo ? 'attivo' : ''}">${nome}</button>`).join('');
+    const ultime = storico.slice(-5).reverse().map((x, i) =>
+      `<div class="ultima-riga"><span class="dc${i}">${this._data(x.data)}</span><b>${this._fmt(x.valore)} m³${x.consumo != null ? ` (+${this._fmt(x.consumo)})` : ''}</b></div>`).join('');
     const destra = `
       <div class="per">${per}</div>
       ${storico.length ? this._grafico(st.ints, periodo) : '<div class="sub">Nessun dato ancora.</div>'}
       ${ultime ? `<div class="ultime"><h3>Ultime letture</h3>${ultime}</div>` : ''}`;
-
-    return `
-      <div class="corpo">
-        <div class="colsx">${sinistra}</div>
-        <div class="coldx">${destra}</div>
-      </div>
-`;
+    return `<div class="corpo"><div class="colsx">${this._sinistra(tipo)}</div><div class="coldx">${destra}</div></div>`;
   }
 
   _apriCamera() {
@@ -666,7 +679,7 @@ class LettureCard extends HTMLElement {
   }
 
   async _fotoScelta(file) {
-    const tipo = this._tipo;
+    const tipo = this._contatore();
     this._messaggio = { tipo, err: false, testo: 'Lettura della foto in corso…' };
     this._firma = null;
     this._render();
@@ -691,7 +704,7 @@ class LettureCard extends HTMLElement {
   }
 
   _apriPopup(valoreIniziale) {
-    const tipo = this._tipo;
+    const tipo = this._contatore();
     let base = this._pendente[tipo] != null ? this._pendente[tipo] : (this._valoreAttuale(tipo) || 0);
     if (valoreIniziale != null) base = valoreIniziale;
     const intero = Math.floor(base);
@@ -759,7 +772,7 @@ class LettureCard extends HTMLElement {
   }
 
   async _salva() {
-    const tipo = this._tipo;
+    const tipo = this._contatore();
     const valore = this._pendente[tipo];
     if (valore == null) return;
     try {

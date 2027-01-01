@@ -2,7 +2,7 @@
 
 Registra le letture di gas e acqua, calcola consumo, giorni trascorsi e medie, e salva tutto in JSON ed Excel.
 
-**Versione 1.6.0**
+**Versione 1.6.6**
 
 ## Cosa fa
 
@@ -61,7 +61,7 @@ Il pulsante **📊 Excel** in alto nella card scarica il file `letture_contatori
 
 ## Filtri WaterDrop
 
-La scheda **Filtro WaterDrop** mostra le cartucce PP (6 mesi), GC (12 mesi) e CT (18 mesi). Ogni colonna ha la foto della cartuccia in trasparenza, la data dell'ultimo cambio, la scadenza calcolata e lo storico dei cambi precedenti.
+Nella scheda **Filtro WaterDrop** la colonna di sinistra mostra il contatore usato per ultimo, con i pulsanti Salva e Foto, e la colonna di destra le cartucce. La scheda **Filtro WaterDrop** mostra le cartucce PP (6 mesi), GC (12 mesi) e CT (18 mesi). Ogni colonna ha la foto della cartuccia in trasparenza, la data dell'ultimo cambio, la scadenza calcolata e lo storico dei cambi precedenti.
 
 Le foto devono trovarsi in `/config/www/foto-pkg/` con i nomi `waterdrop-PP.png`, `waterdrop-GC.png` e `waterdrop-CT.png`.
 
